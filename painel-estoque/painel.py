@@ -2754,7 +2754,7 @@ def _classificar_nome(treino, nome):
     return top[0][0], ("alta" if top[0][1] >= 2.5 and top[0][1] >= 1.7 * segundo else "media" if top[0][1] >= 1.2 else "baixa")
 
 
-def plano_99(con, divisor=0.70):
+def plano_99(con, divisor=0.70, zerar_nao_contados=False):
     """O que mudar na 99Food. Base = iFood: item fora de venda ou em ruptura no iFood fica com estoque 0;
     item que o painel conferiu usa o mesmo estoque e o mesmo preço (÷ divisor) do iFood."""
     cat99 = [dict(r) for r in con.execute("SELECT * FROM n99_catalogo")]
@@ -2779,6 +2779,9 @@ def plano_99(con, divisor=0.70):
         if p:
             novo_qtd, novo_preco = float(p["qtd"]), p["preco"]
             motivo = "estoque e preço do painel" + (" (destrava a ruptura do iFood)" if p["ruptura"] else "")
+        elif zerar_nao_contados:
+            if r["qtd"] > 0 or str(r["disp"] or "").lower().startswith("dispon"):
+                novo_qtd, motivo = 0.0, "não foi contado no painel: zerar"
         elif f:
             if (not f["em_venda"] or "Ruptura" in (f["bloqueio"] or "")) and r["qtd"] > 0:
                 novo_qtd, motivo = 0.0, "fora de venda ou em ruptura no iFood e sem contagem no painel"
@@ -4383,7 +4386,7 @@ class Handler(BaseHTTPRequestHandler):
                     divisor = float(str(qs.get("divisor", "0.70")).replace(",", "."))
                 except ValueError:
                     raise ValueError("Divisor inválido.")
-                plano = plano_99(con, divisor)
+                plano = plano_99(con, divisor, qs.get("zerar_tudo") == "1")
                 teste = qs.get("teste") == "1"
                 if u.path == "/api/n99/previa":
                     r = {k: v for k, v in plano.items() if k not in ("editar", "lista_conferir", "lista_novos")}
