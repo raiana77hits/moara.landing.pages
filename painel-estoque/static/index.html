@@ -1344,6 +1344,7 @@ async function abrirIfoodApi(){
       <label class="op"><input type="radio" name="if-dest" value="teste" checked><span><b>Loja de teste</b></span></label>
       <label class="op"><input type="radio" name="if-dest" value="real"><span><b style="color:var(--bad)">Loja REAL</b> (clientes de verdade veem)<br><small>O <b>primeiro envio é de 1 produto só</b>, para você conferir no iFood. Depois, até 100 por vez. A carga completa (reset) nunca é feita na loja real. Precisa do ID, segredo e loja reais acima (ID ${ok(e.real.id)} · segredo ${ok(e.real.segredo)} · loja ${ok(e.real.loja)}).</small></span></label>
       <label class="op"><input type="radio" name="if-modo" value="atualizar" checked><span><b>Atualizar produto</b> (preço, estoque e ativo)<br><small>Para produto que <b>já está no iFood</b>. Manda o preço (Gestor Z ÷ 0,70) e, se o produto foi contado, o estoque e o ativo juntos: estoque maior que zero = ativo; zero = inativo. <b>Sem contagem, muda só o preço.</b> Não mexe em categoria, foto nem descrição. Use o botão "💲 Atualizar preço e estoque do iFood".</small></span></label>
+      <label class="op"><input type="radio" name="if-modo" value="desativar"><span><b>Zerar e desativar</b> (tirar do ar)<br><small>Manda estoque 0 e produto inativo. Serve para produto <b>não contado</b> ou contado com estoque zero. Produto contado com estoque maior que zero é bloqueado. Use a lista "NÃO contados e no iFood".</small></span></label>
       <label class="op"><input type="radio" name="if-modo" value="post"><span><b>Enviar o produto completo</b> (cadastrar produto novo)<br><small>Manda todos os dados (nome, preço, estoque, categoria). Pode trocar a categoria de produto que já existe lá. Não apaga nada.</small></span></label>
       <label class="op"><input type="radio" name="if-modo" value="reset"><span><b>Carga completa</b> (só na loja de teste) <b style="color:var(--warn,#b54708)">cuidado</b><br><small>Substitui o catálogo inteiro da loja de TESTE pelos produtos marcados. Nunca na loja real.</small></span></label>
       <label class="campo">Preço promocional (opcional, para todos os marcados)<input id="if-promo" inputmode="decimal" placeholder="ex.: 9,90 (precisa ser menor que o preço)"></label>
@@ -1408,7 +1409,7 @@ async function abrirIfoodApi(){
   $("#difa").onclick = e => {
     const b = e.target.closest("button[data-l]");
     if(b){
-      const modo = {preco_ifood: "atualizar", zerados: "atualizar"}[b.dataset.l];     // já deixa o modo certo escolhido
+      const modo = {preco_ifood: "atualizar", zerados: "atualizar", nao_contados: "desativar"}[b.dataset.l];     // já deixa o modo certo escolhido
       if(modo){ const rd = document.querySelector(`input[name=if-modo][value=${modo}]`); if(rd) rd.checked = true; }
       carregarLista(b.dataset.l);
     }
