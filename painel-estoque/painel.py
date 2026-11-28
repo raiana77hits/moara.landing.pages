@@ -852,6 +852,7 @@ def listas_ifood(con=None):
         "ifood_sem_99": ("Estão no iFood e não estão na 99Food", f"{_FLAG_IFOOD} AND NOT {_FLAG_99}"),
         "sem_ifood": ("Não estão no iFood (qualquer origem)", f"NOT {_FLAG_IFOOD}"),
         "zerados": ("Estoque zero: desativar no iFood", f"p.estoque = 0 AND {_FLAG_IFOOD}"),
+        "nao_contados": ("NÃO contados e no iFood: zerar e desativar", f"p.estoque IS NULL AND {_FLAG_IFOOD}"),
         "preco_ifood": ("Preço ou estoque diferente do iFood",
                         ("p.id IN (" + ",".join(str(i) for i in ids_atualizar_ifood(con)) + ")") if con is not None else "0"),
     }
@@ -935,10 +936,11 @@ def previa_ifood_item(con, ids, divisor=0.70, modo="post", promo=None, limite=No
         corpo, avisos = ifood_item_corpo(p, divisor)
         desativar_bloqueia = False
         if modo == "desativar":
-            if p["estoque"] != 0:
-                avisos.append("só desativa produto contado com estoque 0 (este não está zerado)")
+            if p["estoque"] is not None and p["estoque"] != 0:
+                avisos.append("este produto foi contado com estoque maior que zero: não desativa")
                 desativar_bloqueia = True
             corpo = dict(corpo, active=False, inventory={"stock": 0})
+            avisos = [x for x in avisos if not x.startswith("sem contagem")]
         if modo == "atualizar":             # preço + estoque + ativo/inativo; sem categoria, foto nem descrição
             leve = {"barcode": corpo["barcode"], "name": corpo["name"]}
             if "prices" in corpo:
