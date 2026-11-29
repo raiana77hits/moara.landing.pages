@@ -2593,7 +2593,38 @@ def sincronizar_canal(con, canal):
     for pid in antigos:
         if pid not in vistos:
             con.execute("DELETE FROM canais WHERE produto_id=? AND canal=?", (pid, canal))
+    if canal == "ifood":
+        _sobrepor_envios_ifood(con)
     return len(vistos)
+
+
+def _sobrepor_envios_ifood(con):
+    """O iFood só entrega a planilha do catálogo com 1 ou 2 dias de atraso. O que você enviou pela API depois da data
+    da planilha vale mais que a planilha: aplica por cima (desativar = fora de venda; estoque contado = pelo estoque)."""
+    corte = str((con.execute("SELECT MAX(dt) FROM ifood_catalogo").fetchone() or [""])[0] or "")[:10]
+    if not corte:
+        return 0
+    ultimo = {}
+    for h in con.execute("SELECT produto_id, para, quando FROM historico WHERE campo='iFood (loja real)' "
+                         "AND substr(quando,1,10) > ? ORDER BY quando", (corte,)):
+        m = re.search(r"\((\w+)\)", h["para"] or "")
+        ultimo[h["produto_id"]] = m.group(1) if m else ""
+    n = 0
+    for pid, modo in ultimo.items():
+        if modo == "desativar":
+            vende, est = 0, "0"
+        elif modo in ("atualizar", "post", "patch"):
+            p = con.execute("SELECT * FROM produtos WHERE id=?", (pid,)).fetchone()
+            q = _estoque_para_ifood(p) if p else None
+            if q is None:
+                continue
+            vende, est = (1 if q > 0 else 0), str(int(q))
+        else:
+            continue
+        con.execute("INSERT OR REPLACE INTO canais(produto_id,canal,id_variacao,estoque,status,vendendo,atualizado_em) "
+                    "VALUES(?,?,'',?,?,?,?)", (pid, "ifood", est, "Em venda" if vende else "Fora de venda", vende, agora()))
+        n += 1
+    return n
 
 
 def importar_ifood_catalogo(con, raw, quem="painel"):
