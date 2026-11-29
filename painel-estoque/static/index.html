@@ -650,7 +650,7 @@ function desenharInicio(){
   $("#tiles-atencao").innerHTML = ATENCAO.map(([k, nome, tom]) =>
     `<button class="tile ${tom}" data-f="${k}"><span class="n">${num(f[k])}</span><span class="l">${nome}</span></button>`).join("");
   $("#lojas").innerHTML = LOJAS.map(([c, nome, ic]) => `<div class="loja">
-    <div><div class="nm">${ic} ${nome}</div><div class="tx">à venda agora</div></div>
+    <div><div class="nm">${ic} ${nome}</div><div class="tx">à venda agora<br><small>${(() => { const m = (r.meta || {})[{nuvemshop:"nuvemshop_sync_em", ifood:"ifood_catalogo_em", "99food":"n99_catalogo_em"}[c]]; return m ? "lido em " + data(m) : "ainda não lido"; })()}</small></div></div>
     <div class="big">${num(f["vendendo_" + c])}</div>
     <div class="loja-acoes"><button class="pri" data-f="vendendo_${c}">Ver à venda</button><button data-f="fora_${c}">Não está (${num(f["fora_" + c])})</button></div></div>`).join("");
   const be = (r.meta || {}).backup_extra, ab = $("#aviso-backup");

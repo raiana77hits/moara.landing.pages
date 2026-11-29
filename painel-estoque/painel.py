@@ -1071,6 +1071,15 @@ def enviar_ifood_item(con, ids, ambiente="teste", quem="painel", modo="post", pr
                         (i["pid"], agora(), "iFood (loja real)" if real else "iFood (loja de teste)", "", f"enviado pela API ({modo})", quem))
         if real:
             set_meta(con, "ifood_real_primeiro_ok", agora())
+            for i in itens:                                   # a tela inicial acompanha o que acabou de ir
+                inv = (i["corpo"].get("inventory") or {}).get("stock")
+                ativo = i["corpo"].get("active")
+                if inv is None and ativo is None:
+                    continue                                  # só preço: não muda se está à venda
+                vende = 1 if (ativo is not False and (inv or 0) > 0) else 0
+                con.execute("INSERT OR REPLACE INTO canais(produto_id,canal,id_variacao,nome,estoque,status,vendendo,atualizado_em) "
+                            "VALUES(?,?,'',?,?,?,?,?)", (i["pid"], "ifood", i.get("nome"), "" if inv is None else str(int(inv)),
+                                                          "Em venda" if vende else "Fora de venda", vende, agora()))
         con.commit()
     msg = str((resp.get("error") or {}).get("message") or "")[:200] if isinstance(resp, dict) else ""
     return {"ok": ok_tudo, "status": codigo, "enviados": len(itens), "modo": modo,
@@ -2549,6 +2558,44 @@ def ler_xlsx(raw, exigir=None):
     return ler_aba(abas[0])
 
 
+def _produto_por_ean(con):
+    mapa = {}
+    for r in con.execute("SELECT id, ean FROM produtos WHERE ean IS NOT NULL AND ean<>''"):
+        for k in _chaves_ean(r["ean"]):
+            mapa.setdefault(k, r["id"])
+    return mapa
+
+
+def sincronizar_canal(con, canal):
+    """Deixa a tabela de lojas online (os números da tela inicial) igual ao catálogo lido do iFood ou da 99.
+    Produto que está no catálogo ganha/atualiza a linha; produto que não está no catálogo perde a linha."""
+    mapa = _produto_por_ean(con)
+    vistos = set()
+    if canal == "ifood":
+        linhas = [(r["ean"], "Em venda" if r["em_venda"] else ("Ruptura" if "Ruptura" in (r["bloqueio"] or "") else "Fora de venda"),
+                   1 if r["em_venda"] else 0, "" if r["qtd"] is None else str(int(r["qtd"])), r["nome"], r["preco"])
+                  for r in con.execute("SELECT * FROM ifood_catalogo")]
+    else:
+        linhas = []
+        for r in con.execute("SELECT * FROM n99_catalogo"):
+            disp = str(r["disp"] or "").lower().startswith("dispon")
+            qtd = r["qtd"] or 0
+            st = "Ativo com estoque" if (disp and qtd > 0) else ("Indisponível" if not disp else "Estoque zerado")
+            linhas.append((r["ean"], st, 1 if st == "Ativo com estoque" else 0, str(int(qtd)), r["nome"], r["preco"]))
+    for ean, status, vend, est, nome, preco in linhas:
+        pid = next((mapa[k] for k in _chaves_ean(ean) if k in mapa), None)
+        if pid is None or pid in vistos:
+            continue
+        vistos.add(pid)
+        con.execute("INSERT OR REPLACE INTO canais(produto_id,canal,id_variacao,nome,preco,estoque,status,vendendo,atualizado_em) "
+                    "VALUES(?,?,'',?,?,?,?,?,?)", (pid, canal, nome, preco, est, status, vend, agora()))
+    antigos = [r[0] for r in con.execute("SELECT produto_id FROM canais WHERE canal=?", (canal,))]
+    for pid in antigos:
+        if pid not in vistos:
+            con.execute("DELETE FROM canais WHERE produto_id=? AND canal=?", (pid, canal))
+    return len(vistos)
+
+
 def importar_ifood_catalogo(con, raw, quem="painel"):
     linhas = ler_xlsx(raw)
     if not linhas:
@@ -2574,8 +2621,9 @@ def importar_ifood_catalogo(con, raw, quem="painel"):
         ruptura += "Ruptura" in bloqueio
         em_venda += venda
     set_meta(con, "ifood_catalogo_em", agora())
+    ligados = sincronizar_canal(con, "ifood")
     con.commit()
-    return {"itens": n, "em_venda": em_venda, "ruptura": ruptura}
+    return {"itens": n, "em_venda": em_venda, "ruptura": ruptura, "ligados_ao_painel": ligados}
 
 
 def _ean_ifood(v):
@@ -2720,8 +2768,9 @@ def importar_n99_catalogo(con, raw, quem="painel"):
         n += 1
         ativos += qtd > 0 and g(l, 8).lower().startswith("dispon")
     set_meta(con, "n99_catalogo_em", agora())
+    ligados = sincronizar_canal(con, "99food")
     con.commit()
-    return {"itens": n, "ativos_com_estoque": ativos}
+    return {"itens": n, "ativos_com_estoque": ativos, "ligados_ao_painel": ligados}
 
 
 def _chaves_ean(v):
