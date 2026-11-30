@@ -127,6 +127,21 @@ e quais não deu para casar (com o nome do arquivo, para você renomear e tentar
 As fotos ficam **só no painel** (pasta `fotos`, ao lado do `banco.db`). Nada é enviado para o iFood,
 para a 99Food nem para a Anota Aí.
 
+## Apagar um produto do painel (e trazer de volta)
+
+Abra o produto, desça até o fim da ficha e clique em **🗑️ Apagar este produto do painel**.
+O painel pergunta se é isso mesmo antes de apagar.
+
+O produto sai **só do painel**. Nada é apagado no iFood, na 99Food nem na Anota Aí: lá continua
+exatamente como estava.
+
+Deu errado? Logo depois de apagar aparece uma barrinha embaixo da tela com **Trazer de volta**.
+Se você já fechou essa barrinha, vá em **Ferramentas > 🗑️ Lixeira: produtos apagados** e clique
+em **Trazer de volta** na linha do produto. Volta tudo: contagem, preço, foto, lojas e histórico.
+
+Atenção: se o produto ainda estiver na planilha de estoque geral, na próxima importação ele
+entra de novo no painel. Para sumir de vez, tire a linha dele da planilha também.
+
 ## O que já funciona e o que falta ligar
 
 Funciona desde agora: produtos, conferência pelo celular, notas e vendas, estoque estimado,

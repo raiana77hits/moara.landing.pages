@@ -150,6 +150,13 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 .bk:last-child{border-bottom:0}
 .tela-inicio{display:none}
 .tabbar{display:none}
+/* barrinha de "trazer de volta" depois de apagar: aparece no computador e no celular */
+#barra-desfazer{position:fixed;left:12px;right:12px;bottom:14px;z-index:60;display:none;gap:10px;
+  align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);
+  border-radius:10px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:15px}
+#barra-desfazer.on{display:flex}
+#barra-desfazer .cresce{flex:1;min-width:180px}
+@media (max-width:900px){#barra-desfazer{bottom:calc(96px + env(safe-area-inset-bottom))}}
 #alerta-versao{background:var(--bad);color:#fff;padding:14px 16px;font-size:16px;font-weight:600;line-height:1.35;position:sticky;top:0;z-index:50}
 
 /* ======================= celular ======================= */
@@ -417,6 +424,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
         <a class="btn-lista" id="b-exp2" href="#"><span class="ic">📄</span>Baixar lista (CSV)</a>
         <button class="btn-lista" id="b-fotos-pc"><span class="ic">📁</span>Subir fotos do computador</button>
         <a class="btn-lista" id="b-zip" href="/api/fotos.zip"><span class="ic">🖼️</span><span id="t-zip">Baixar fotos tiradas</span></a>
+        <button class="btn-lista" id="b-lix"><span class="ic">🗑️</span>Lixeira: produtos apagados</button>
       </div>
       <p class="rodape" id="rodape"></p>
     </section>
@@ -444,6 +452,12 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
   </main>
 </div>
 
+<div id="barra-desfazer" role="status">
+  <span class="cresce" id="bd-txt"></span>
+  <button type="button" class="pri" id="b-voltar">Trazer de volta</button>
+  <button type="button" id="bd-x">Fechar</button>
+</div>
+
 <div class="tabbar" role="navigation" aria-label="Menu principal">
   <a href="#" data-v="inicio"><span class="ic">🏠</span>Início</a>
   <a href="#produtos" data-v="produtos"><span class="ic">📦</span>Produtos</a>
@@ -453,6 +467,10 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 <dialog id="dcruz">
   <div class="topo"><h3>Cruzamento de dados: preços</h3><button id="cz-x">Fechar</button></div>
   <div class="corpo imp" id="cz-corpo"></div>
+</dialog>
+<dialog id="dlix">
+  <div class="topo"><h3>Lixeira: produtos apagados</h3><button id="lx-x">Fechar</button></div>
+  <div class="corpo" id="lx-corpo"></div>
 </dialog>
 <dialog id="dcats"><div class="topo"><h3>Categorias</h3><button id="cat-x">Fechar</button></div><div class="corpo"><div class="tiles" id="cats"></div></div></dialog>
 <dialog id="dlg"><div class="topo"><h3 id="d-nome"></h3><button id="d-x">Fechar</button></div><div class="corpo" id="d-corpo"></div></dialog>
@@ -838,7 +856,13 @@ async function abrir(id){
       <p class="m" style="color:var(--muted);font-size:13px">Vendas do iFood e da 99 ainda não entram na conta.</p></div>` : ""}
     <div><h4>Observação</h4><textarea id="d-obs">${esc(p.obs)}</textarea><div style="margin-top:8px"><button class="pri" id="d-salvar">Salvar observação</button></div></div>
     <div><h4>Histórico</h4>${p.historico.length ? `<div class="rolagem"><table class="mini"><tbody>${
-      p.historico.map(h => `<tr><td>${data(h.quando)}</td><td>${esc(h.campo)}</td><td>${esc(h.de) || "—"} → ${esc(h.para) || "—"}</td></tr>`).join("")}</tbody></table></div>` : "Nenhuma alteração ainda."}</div>`;
+      p.historico.map(h => `<tr><td>${data(h.quando)}</td><td>${esc(h.campo)}</td><td>${esc(h.de) || "—"} → ${esc(h.para) || "—"}</td></tr>`).join("")}</tbody></table></div>` : "Nenhuma alteração ainda."}</div>
+    <details class="edit-box" id="apagar-box"><summary>🗑️ Apagar este produto do painel</summary>
+      <p style="margin:6px 0">Ele some <b>só do painel</b>. Nada é apagado no iFood, na 99Food nem no Anota Aí: lá continua igual.</p>
+      <p style="margin:6px 0">Se você se arrepender, dá para trazer de volta em <b>Ferramentas &gt; Lixeira</b>.</p>
+      <button class="pri" id="d-apagar" style="background:var(--bad);border-color:var(--bad)">Apagar do painel</button>
+      <div id="ap-msg" role="status" style="margin-top:6px"></div>
+    </details>`;
   const salvarEdicao = async () => {
     const corpo = {nome:$("#e-nome").value, preco:$("#e-preco").value, ean:$("#e-ean").value, categoria_id:$("#e-cat").value, quem:quemContando()};
     $("#e-msg").className = ""; $("#e-msg").textContent = "Salvando…";
@@ -873,8 +897,59 @@ async function abrir(id){
   $("#f-det").onchange = mandarFotoDaFicha;
   $("#f-det-arq").onchange = mandarFotoDaFicha;
   $("#d-salvar").onclick = async () => { await api("/api/produto/" + id, {method:"POST", body:JSON.stringify({obs: $("#d-obs").value})}); abrir(id); };
+  $("#d-apagar").onclick = async () => {
+    if(!confirm(`Apagar "${p.nome}" do painel?\n\nEle some só daqui. Nada muda no iFood, na 99Food nem no Anota Aí.\nDá para trazer de volta em Ferramentas > Lixeira.`)) return;
+    $("#ap-msg").className = ""; $("#ap-msg").textContent = "Apagando…";
+    try{
+      const r = await api("/api/produto/" + id + "/apagar", {method:"POST", headers:{"X-Quem":encodeURIComponent(quemContando())}});
+      $("#dlg").close(); carregar(); carregarResumo();
+      avisoDesfazer(r.nome, r.lixeira_id);
+    }catch(e){ $("#ap-msg").className = "erro-msg"; $("#ap-msg").textContent = e.message; }
+  };
   if(!$("#dlg").open) $("#dlg").showModal();
 }
+
+/* ------------------------------------------------ lixeira */
+async function abrirLixeira(){
+  $("#dlix").showModal();
+  const c = $("#lx-corpo");
+  c.innerHTML = "<p>Carregando…</p>";
+  try{
+    const r = await api("/api/lixeira");
+    c.innerHTML = r.itens.length
+      ? `<section><p>Produtos que você apagou do painel. Nada foi apagado no iFood, na 99Food nem no Anota Aí.</p>
+         <div class="rolagem"><table class="mini"><thead><tr><th>Produto</th><th>Apagado em</th><th>Por</th><th></th></tr></thead><tbody>${
+         r.itens.map(i => `<tr data-l="${i.id}"><td>${esc(i.nome)}</td><td>${data(i.quando)}</td><td>${esc(i.quem) || "—"}</td>
+           <td><button type="button" class="pri lx-voltar" data-l="${i.id}">Trazer de volta</button></td></tr>`).join("")}</tbody></table></div></section>`
+      : "<section><p>A lixeira está vazia. Nenhum produto foi apagado do painel.</p></section>";
+    c.querySelectorAll(".lx-voltar").forEach(b => b.onclick = async () => {
+      b.disabled = true; b.textContent = "Trazendo…";
+      try{
+        await api("/api/lixeira/restaurar", {method:"POST", body:JSON.stringify({id:+b.dataset.l}), headers:{"X-Quem":encodeURIComponent(quemContando())}});
+        carregar(); carregarResumo(); abrirLixeira();
+      }catch(e){ b.disabled = false; b.textContent = "Trazer de volta"; alert("Não consegui trazer de volta: " + e.message); }
+    });
+  }catch(e){ c.innerHTML = `<p class="erro-msg">${esc(e.message)}</p>`; }
+}
+$("#b-lix").onclick = abrirLixeira;
+$("#lx-x").onclick = () => $("#dlix").close();
+
+// depois de apagar: deixa o "trazer de volta" na tela de produtos
+function avisoDesfazer(nome, lixoId){
+  const bar = $("#barra-desfazer"), b = $("#b-voltar");
+  $("#bd-txt").innerHTML = `<b>"${esc(nome)}" foi apagado do painel.</b> Nada mudou nas lojas online.`;
+  b.hidden = false; b.disabled = false; b.textContent = "Trazer de volta";
+  bar.classList.add("on");
+  b.onclick = async () => {
+    b.disabled = true; b.textContent = "Trazendo…";
+    try{
+      const r = await api("/api/lixeira/restaurar", {method:"POST", body:JSON.stringify({id: lixoId}), headers:{"X-Quem":encodeURIComponent(quemContando())}});
+      $("#bd-txt").textContent = `"${r.nome}" voltou para o painel.`; b.hidden = true;
+      carregar(); carregarResumo();
+    }catch(err){ b.disabled = false; b.textContent = "Trazer de volta"; $("#bd-txt").textContent = "Não consegui trazer de volta: " + err.message; }
+  };
+}
+$("#bd-x").onclick = () => $("#barra-desfazer").classList.remove("on");
 
 function recarregar(topo){ if(topo) window.scrollTo({top:0}); desenharNav(); desenharChips(); carregar(); }
 

@@ -169,7 +169,7 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "9"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "10"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
 
@@ -237,6 +237,16 @@ CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT);
 -- fotos tiradas na prateleira (arquivo na pasta fotos, ao lado do banco)
 CREATE TABLE IF NOT EXISTS fotos (
     produto_id INTEGER PRIMARY KEY REFERENCES produtos(id),
+    quando TEXT NOT NULL,
+    quem TEXT
+);
+
+-- produtos apagados do painel: guardados inteiros para dar para desfazer
+CREATE TABLE IF NOT EXISTS lixeira (
+    id INTEGER PRIMARY KEY,
+    produto_id INTEGER NOT NULL,
+    nome TEXT NOT NULL,
+    dados TEXT NOT NULL,     -- JSON com o produto, os canais, o histórico e a foto
     quando TEXT NOT NULL,
     quem TEXT
 );
@@ -2680,6 +2690,74 @@ def sugestoes_preco(con, pid):
     return [{"id": r["id"], "nome": r["nome"], "preco": r["preco"], "ean": r["ean"], "parecido": round(sc, 2)} for sc, r in achados[:4]]
 
 
+def apagar_produto(con, pid, quem="painel"):
+    """Tira o produto do painel e guarda tudo na lixeira, para poder voltar atrás.
+    Não apaga nada no iFood, na 99Food nem no Anota Aí: lá continua igual."""
+    p = con.execute("SELECT * FROM produtos WHERE id=?", (pid,)).fetchone()
+    if not p:
+        raise ValueError("Produto não encontrado. Talvez já tenha sido apagado.")
+    guardado = {
+        "produto": dict(p),
+        "canais": [dict(c) for c in con.execute("SELECT * FROM canais WHERE produto_id=?", (pid,))],
+        "historico": [dict(h) for h in con.execute("SELECT * FROM historico WHERE produto_id=?", (pid,))],
+        "foto": [dict(f) for f in con.execute("SELECT * FROM fotos WHERE produto_id=?", (pid,))],
+        "de_para": [dict(d) for d in con.execute("SELECT * FROM de_para WHERE produto_id=?", (pid,))],
+    }
+    con.execute("INSERT INTO lixeira(produto_id,nome,dados,quando,quem) VALUES(?,?,?,?,?)",
+                (pid, p["nome"], json.dumps(guardado, ensure_ascii=False), agora(), quem))
+    lixo = con.execute("SELECT last_insert_rowid()").fetchone()[0]
+    con.execute("DELETE FROM canais WHERE produto_id=?", (pid,))
+    con.execute("DELETE FROM historico WHERE produto_id=?", (pid,))
+    con.execute("DELETE FROM fotos WHERE produto_id=?", (pid,))
+    con.execute("UPDATE de_para SET produto_id=NULL WHERE produto_id=?", (pid,))
+    con.execute("DELETE FROM produtos WHERE id=?", (pid,))
+    con.commit()
+    # o arquivo da foto fica na pasta fotos: se ela voltar, a foto volta junto
+    return {"ok": True, "nome": p["nome"], "lixeira_id": lixo}
+
+
+def lista_lixeira(con, limite=100):
+    return {"itens": [{"id": r["id"], "produto_id": r["produto_id"], "nome": r["nome"],
+                       "quando": r["quando"], "quem": r["quem"]}
+                      for r in con.execute("SELECT id, produto_id, nome, quando, quem FROM lixeira "
+                                           "ORDER BY id DESC LIMIT ?", (limite,))]}
+
+
+def restaurar_produto(con, lixo_id, quem="painel"):
+    """Põe de volta no painel um produto que foi apagado."""
+    r = con.execute("SELECT * FROM lixeira WHERE id=?", (lixo_id,)).fetchone()
+    if not r:
+        raise ValueError("Este item não está mais na lixeira.")
+    g = json.loads(r["dados"])
+    prod = dict(g["produto"])
+    pid = prod.get("id")
+    if pid is not None and con.execute("SELECT 1 FROM produtos WHERE id=?", (pid,)).fetchone():
+        prod.pop("id", None)          # o número já foi usado por outro produto: entra com um novo
+        pid = None
+    cols = {c["name"] for c in con.execute("PRAGMA table_info(produtos)")}
+    prod = {k: v for k, v in prod.items() if k in cols}
+    con.execute("INSERT INTO produtos({}) VALUES({})".format(
+        ",".join(prod), ",".join("?" * len(prod))), list(prod.values()))
+    if pid is None:
+        pid = con.execute("SELECT last_insert_rowid()").fetchone()[0]
+    for tabela, linhas in (("canais", g.get("canais") or []), ("historico", g.get("historico") or []),
+                           ("fotos", g.get("foto") or [])):
+        ok = {c["name"] for c in con.execute(f"PRAGMA table_info({tabela})")}
+        for l in linhas:
+            l = {k: v for k, v in dict(l).items() if k in ok}
+            if tabela == "historico":
+                l.pop("id", None)
+            l["produto_id"] = pid
+            con.execute("INSERT OR REPLACE INTO {}({}) VALUES({})".format(
+                tabela, ",".join(l), ",".join("?" * len(l))), list(l.values()))
+    con.execute("DELETE FROM lixeira WHERE id=?", (lixo_id,))
+    con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                (pid, agora(), "produto_restaurado", "apagado", "de volta no painel", quem))
+    con.commit()
+    recalcular(con, [pid])
+    return {"ok": True, "id": pid, "nome": prod.get("nome")}
+
+
 def desfazer_contagem(con, pid, quem="painel"):
     """Desfaz a ÚLTIMA contagem de um produto (volta ao valor e à data anteriores).
     Só desfaz se o estoque ainda é o que essa contagem gravou. Fica só no painel."""
@@ -4575,6 +4653,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._arquivo("index.html", "text/html; charset=utf-8")
             if u.path == "/conferir":
                 return self._arquivo("conferir.html", "text/html; charset=utf-8")
+            if u.path == "/api/lixeira":
+                return self._json(lista_lixeira(con))
             if u.path == "/api/marca":
                 return self._json(marca_para_tela())
             if u.path == "/api/resumo":
@@ -4802,6 +4882,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(aplicar_preco_oficial(con, d.get("ids") or [], unquote(self.headers.get("X-Quem") or "painel")[:40]))
             if u.path == "/api/envio/marcar":
                 return self._json(marcar_envio(con, str(json.loads(self._corpo() or b"{}").get("destino") or "")))
+            if u.path.startswith("/api/produto/") and u.path.endswith("/apagar"):
+                try:
+                    return self._json(apagar_produto(con, int(u.path.split("/")[3]),
+                                                     unquote(self.headers.get("X-Quem") or "painel")[:40]))
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
+            if u.path == "/api/lixeira/restaurar":
+                try:
+                    d = json.loads(self._corpo() or b"{}")
+                    return self._json(restaurar_produto(con, int(d.get("id")),
+                                                        unquote(self.headers.get("X-Quem") or "painel")[:40]))
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
             if u.path.startswith("/api/produto/") and u.path.endswith("/desfazer-contagem"):
                 dados = json.loads(self._corpo() or b"{}")
                 return self._json(desfazer_contagem(con, int(u.path.split("/")[3]),
