@@ -127,6 +127,20 @@ e quais não deu para casar (com o nome do arquivo, para você renomear e tentar
 As fotos ficam **só no painel** (pasta `fotos`, ao lado do `banco.db`). Nada é enviado para o iFood,
 para a 99Food nem para a Anota Aí.
 
+## Como saber se a versao nova esta valendo
+
+Depois de copiar os arquivos novos, **feche a janela preta e abra o `iniciar.bat` de novo**.
+Trocar os arquivos com o painel aberto nao adianta: quem responde e o programa que ja esta rodando.
+
+Para conferir, veja em dois lugares:
+
+- **Na janela preta**, logo que abre, aparece `Versao do programa: 11 | Pasta: ...`.
+- **No painel**, na tela Inicio, bem no fim da pagina: `tela versao X - programa versao Y`
+  e a pasta do programa. Se os dois numeros forem diferentes, a janela preta e antiga.
+
+O `iniciar.bat` agora fecha sozinho um painel antigo que ainda esteja segurando a porta.
+Se precisar fechar na mao, use o `parar-painel.bat`.
+
 ## Os modelos de planilha do iFood e da 99Food
 
 Para gerar a planilha que você sobe no portal do iFood (ou da 99Food), o painel precisa do

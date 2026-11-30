@@ -5211,6 +5211,7 @@ def servir(abrir=True):
     for aviso in MARCA_AVISOS:
         print("Aviso do marca.json: " + aviso)
     print(f"{TITULO} da {LOJA} aberto em {url}")
+    print(f"Versao do programa: {VERSAO_SERVIDOR}   |   Pasta: {BASE}")
     print("Deixe esta janela aberta enquanto usa o painel. Para fechar: Ctrl+C.")
     if not tem_senha():
         print("Sem senha: o painel só responde neste computador. Para usar no celular, "
