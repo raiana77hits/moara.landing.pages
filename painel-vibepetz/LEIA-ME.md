@@ -155,7 +155,8 @@ Para gerar a planilha que você sobe no portal do iFood (ou da 99Food), o painel
 
 Se faltar algum, o painel resolve de três jeitos, nesta ordem:
 
-1. **Acha sozinho**: se a pasta do outro painel estiver ao lado desta, ele pega a cópia de lá e
+1. **Acha sozinho**: ele procura as outras pastas de painel do computador (ao lado desta, e dentro
+   da Área de Trabalho, Documentos, Downloads e da sua pasta de usuário), pega a cópia de lá e
    guarda aqui. Você não precisa fazer nada.
 2. **Você envia pela tela**: em **Ferramentas > Planilhas dos apps** aparece o aviso
    "Falta o modelo" com o botão **📁 Enviar o modelo**. Escolha o arquivo e pronto, fica guardado.

@@ -2795,19 +2795,39 @@ def pasta_modelos():
     return os.path.join(STATIC, "modelos")
 
 
+def _lugares_de_painel():
+    """Pastas onde costuma estar o outro painel: ao lado desta, e nos lugares normais do Windows."""
+    casa = os.path.expanduser("~")
+    lugares = [os.path.dirname(BASE), os.path.dirname(os.path.dirname(BASE)), casa]
+    for sub in ("Desktop", "Área de Trabalho", "Documents", "Documentos", "Downloads",
+                os.path.join("OneDrive", "Desktop"), os.path.join("OneDrive", "Documentos"),
+                os.path.join("OneDrive", "Área de Trabalho")):
+        lugares.append(os.path.join(casa, sub))
+    vistos, saida = set(), []
+    for l in lugares:
+        chave = os.path.normcase(os.path.abspath(l))
+        if chave not in vistos and os.path.isdir(l):
+            vistos.add(chave)
+            saida.append(l)
+    return saida
+
+
 def achar_modelo_vizinho(nome):
-    """Procura o modelo nas OUTRAS pastas de painel que estão ao lado desta.
-    Serve para quem tem dois painéis na mesma pasta e só baixou os modelos em um deles."""
-    pai = os.path.dirname(BASE)
-    try:
-        vizinhas = sorted(os.listdir(pai))
-    except OSError:
-        return None
-    for v in vizinhas:
-        caminho = os.path.join(pai, v, "static", "modelos", nome)
-        if os.path.abspath(caminho) != os.path.abspath(os.path.join(pasta_modelos(), nome)) \
-                and os.path.isfile(caminho):
-            return caminho
+    """Procura o modelo nas pastas dos outros painéis do computador.
+    Olha ao lado desta pasta e nas pastas normais (Área de Trabalho, Documentos, Downloads),
+    só um nível para dentro de cada uma: é rápido e não varre o computador inteiro."""
+    meu = os.path.normcase(os.path.abspath(os.path.join(pasta_modelos(), nome)))
+    for lugar in _lugares_de_painel():
+        try:
+            filhos = sorted(os.listdir(lugar))
+        except OSError:
+            continue
+        for f in filhos:
+            base = os.path.join(lugar, f)
+            for caminho in (os.path.join(base, "static", "modelos", nome),
+                            os.path.join(base, f, "static", "modelos", nome)):   # pasta dobrada do "Extrair tudo"
+                if os.path.normcase(os.path.abspath(caminho)) != meu and os.path.isfile(caminho):
+                    return caminho
     return None
 
 
