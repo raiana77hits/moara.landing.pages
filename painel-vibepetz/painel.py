@@ -169,7 +169,7 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "12"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "13"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
 
@@ -2971,9 +2971,23 @@ def importar_ifood_catalogo(con, raw, quem="painel"):
     return {"itens": n, "em_venda": em_venda, "ruptura": ruptura}
 
 
+def digito_ok(d):
+    """Confere o dígito verificador de um código de barras de verdade (GTIN-8, 12, 13 ou 14).
+    Código inventado na planilha não passa: o iFood recusa a planilha inteira por causa dele."""
+    if len(d) not in (8, 12, 13, 14) or not d.isdigit():
+        return False
+    corpo, conf = d[:-1], int(d[-1])
+    soma = 0
+    for i, c in enumerate(reversed(corpo)):
+        soma += int(c) * (3 if i % 2 == 0 else 1)
+    return (10 - soma % 10) % 10 == conf
+
+
 def _ean_ifood(v):
     d = "".join(c for c in str(v or "") if c.isdigit())
-    return d if 8 <= len(d) <= 14 and not d.startswith("2") else ""     # 2xxxx são códigos internos do caixa
+    if d.startswith("2"):              # 2xxxx são códigos internos do caixa, não valem no iFood
+        return ""
+    return d if digito_ok(d) else ""
 
 
 def marcar_envio(con, destino):
@@ -3097,7 +3111,8 @@ def planilha_ifood(con, divisor=DIVISOR_APPS, so_novos=None):
     for p in con.execute(consulta + " ORDER BY nome COLLATE NOCASE", args):
         ean = _ean_ifood(p["ean"])
         if not ean:
-            falta["sem_codigo"].append(p["nome"])
+            cru = "".join(c for c in str(p["ean"] or "") if c.isdigit())
+            falta["sem_codigo"].append(p["nome"] + (" (código %s)" % cru if cru else " (sem código)"))
             continue
         if ean in vistos:
             continue

@@ -127,6 +127,24 @@ e quais não deu para casar (com o nome do arquivo, para você renomear e tentar
 As fotos ficam **só no painel** (pasta `fotos`, ao lado do `banco.db`). Nada é enviado para o iFood,
 para a 99Food nem para a Anota Aí.
 
+## Código de barras inventado trava a planilha do iFood
+
+O iFood confere o **dígito verificador** de cada código de barras da planilha. Se vier um código
+inventado (daqueles de 9 dígitos que a gente põe na planilha só para ter alguma coisa ali),
+ele pode recusar o arquivo inteiro, sem avisar direito o motivo.
+
+O painel agora só manda código que passa nessa conta. O que não passa fica de fora, e aparece
+no aviso amarelo **com o código errado junto do nome**, assim:
+
+    petiscos dreamies salmão 40g (código 896029021569)
+
+Para resolver cada um, escolha um caminho:
+
+- **Faltou um dígito**: o exemplo acima é o EAN `7896029021569` sem o `7` da frente. Corrija na
+  planilha de estoque geral e importe de novo.
+- **O produto não tem código de barras mesmo** (granel, rodo, vassoura): deixe o código vazio na
+  planilha e cadastre esse item à mão no portal do iFood, pela biblioteca deles.
+
 ## Conferir o painel contra o catálogo do iFood
 
 O iFood recusa um item dizendo **"item já cadastrado"** quando ele já existe na loja.

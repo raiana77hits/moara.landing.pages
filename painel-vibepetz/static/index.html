@@ -568,7 +568,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "12";
+const VERSAO = "13";
 const $ = s => document.querySelector(s);
 // divisor de preco dos apps: vem de marca.json pela rota /api/marca
 const CANAIS_NOMES = {anota:"Anota Aí", nuvemshop:"Site (Nuvemshop)", ifood:"iFood", "99food":"99Food"};
@@ -1425,7 +1425,7 @@ async function abrirIfood(){
         <button type="button" id="if-marcar" style="margin-left:6px">Já enviei: marcar agora</button></p>
       <p><b>${num(p.total)}</b> produtos (${num(p.no_ifood)} já no iFood · ${num(p.novos_no_ifood)} novos, que o iFood cadastra sozinho) · ${num(p.zerados)} com estoque 0 · <b>${num(p.ruptura)}</b> estão em ruptura no iFood e voltam com o estoque do painel para o iFood destravar.</p>
       <p style="color:var(--muted);font-size:13px">Estoque = estimado do painel (contagem + notas − vendas). O iFood atualiza preço e estoque de quem já existe e cadastra quem não existe. Ativo = 1 quando tem estoque.</p>
-      ${aviso("ruptura_sem_contagem", "em ruptura no iFood, mas sem contagem no painel. Conte esses itens para eles voltarem a vender.")}${aviso("sem_preco", "sem preço no painel.")}${aviso("sem_contagem", "cadastrado mas sem contagem.")}${aviso("sem_codigo", "sem código de barras válido.")}
+      ${aviso("ruptura_sem_contagem", "em ruptura no iFood, mas sem contagem no painel. Conte esses itens para eles voltarem a vender.")}${aviso("sem_preco", "sem preço no painel.")}${aviso("sem_contagem", "cadastrado mas sem contagem.")}${aviso("sem_codigo", "<b>sem código de barras de verdade</b>. O iFood recusa a planilha inteira quando vem um código inventado, então esses ficam de fora. Corrija o código na planilha de estoque geral, ou cadastre esses itens à mão no portal.")}
       ${p.itens.length ? `<div class="rolagem"><table class="mini"><thead><tr><th>Produto</th><th>${USA_CAIXA ? "Caixa" : "Loja"}</th><th>iFood</th><th>Estoque</th></tr></thead><tbody>${p.itens.map(i => `<tr><td>${esc(i.nome)}</td><td>${brl(i.caixa)}</td><td>${brl(i.preco)}</td><td>${i.qtd}${i.ruptura ? " (ruptura)" : ""}</td></tr>`).join("")}</tbody></table></div><small>Mostrando os 12 primeiros.</small>` : ""}
       ${faltaModelo("ifood_planilha_modelo.xlsx", "planilha do iFood")}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
