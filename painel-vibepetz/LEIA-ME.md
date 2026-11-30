@@ -209,6 +209,25 @@ Se faltar algum, o painel resolve de três jeitos, nesta ordem:
 Esses arquivos não vêm no zip porque são planilhas, e o painel não guarda planilhas junto
 com o programa.
 
+## Marcar à mão se o produto está numa loja online
+
+Na lista de produtos, as etiquetas das colunas **Anota Aí**, **iFood** e **99Food** são botões.
+Clique numa delas e escolha:
+
+- 🟢 **à venda** — está no cardápio e o cliente consegue comprar
+- 🔴 **fora de venda** — está cadastrado lá, mas pausado
+- ⚪ **não está** — não existe nessa loja
+
+Isso muda **só no painel**: nada é enviado para o Anota Aí, o iFood nem a 99Food. A mudança
+fica registrada no histórico do produto.
+
+Serve principalmente para o **Anota Aí**, que não tem catálogo para o painel ler: você corrige
+no app deles e marca aqui. Para o iFood e a 99Food dá para marcar também, mas da próxima vez
+que você ler o catálogo deles a situação volta a ser a que o catálogo diz.
+
+Produto com mais de uma variação na mesma loja não tem esse botão: esse precisa ser ajustado
+no painel da loja.
+
 ## Apagar um produto do painel (e trazer de volta)
 
 Abra o produto, desça até o fim da ficha e clique em **🗑️ Apagar este produto do painel**.

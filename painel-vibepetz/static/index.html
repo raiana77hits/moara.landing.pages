@@ -81,6 +81,16 @@ select{padding:10px;border:1px solid var(--line);border-radius:6px;font:inherit;
 .pill{display:inline-block;font:600 12px/1.25 inherit;padding:5px 9px;border-radius:999px;margin:1px 0}
 .p-ok{color:var(--ok);background:var(--ok-bg)}.p-warn{color:var(--warn);background:var(--warn-bg)}
 .p-bad{color:var(--bad);background:var(--bad-bg)}.p-idle{color:var(--idle);background:var(--idle-bg)}
+button.pill{border:1px solid transparent;cursor:pointer;font-family:inherit;text-align:left;width:100%}
+button.pill:hover{border-color:currentColor}
+#menu-canal{position:fixed;z-index:70;background:var(--surface);border:1px solid var(--line);border-radius:10px;
+  box-shadow:0 8px 28px rgba(0,0,0,.2);padding:6px;min-width:210px;display:none}
+#menu-canal.on{display:block}
+#menu-canal b{display:block;font-size:12px;color:var(--muted);padding:6px 8px 4px}
+#menu-canal button{display:block;width:100%;text-align:left;border:0;background:none;font:inherit;
+  padding:10px 10px;border-radius:7px;cursor:pointer}
+#menu-canal button:hover{background:var(--suave,#eef)}
+#menu-canal .nota{font-size:11px;color:var(--muted);padding:4px 8px 6px;line-height:1.3}
 .vazio{padding:40px;text-align:center;color:var(--muted)}
 .pag{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin:12px 0 4px}
 
@@ -452,6 +462,8 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
   </main>
 </div>
 
+<div id="menu-canal" role="menu" aria-label="Mudar situação na loja"></div>
+
 <div id="barra-desfazer" role="status">
   <span class="cresce" id="bd-txt"></span>
   <button type="button" class="pri" id="b-voltar">Trazer de volta</button>
@@ -568,7 +580,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "13";
+const VERSAO = "14";
 const $ = s => document.querySelector(s);
 // divisor de preco dos apps: vem de marca.json pela rota /api/marca
 const CANAIS_NOMES = {anota:"Anota Aí", nuvemshop:"Site (Nuvemshop)", ifood:"iFood", "99food":"99Food"};
@@ -747,12 +759,15 @@ const codigoDoApp = p => {
 };
 function canal(itens, nome){
   const cs = itens.filter(c => c.canal === nome), rot = ROT[nome];
-  if(!cs.length) return `<span class="pill p-idle"><span class="rot">${rot}: </span>não está</span>`;
+  // a etiqueta é um botão: clicar abre as três situações para marcar à mão
+  const abre = cs.length <= 1 ? ` data-canal-btn="${nome}"` : "";
+  const tag = abre ? "button" : "span";
+  if(!cs.length) return `<${tag} type="button" class="pill p-idle"${abre} title="Clique para mudar"><span class="rot">${rot}: </span>não está</${tag}>`;
   const vend = cs.filter(c => c.vendendo).length;
   const cls = vend === cs.length ? "p-ok" : vend ? "p-warn" : "p-bad";
   const txt = cs.length > 1 ? `${vend} de ${cs.length} à venda` : (cs[0].vendendo ? "à venda" : "fora de venda");
   const det = cs.length === 1 && cs[0].estoque ? ` · ${cs[0].estoque}` : "";
-  return `<span class="pill ${cls}" title="${esc(cs.map(c => c.status).join(", "))}"><span class="rot">${rot}: </span>${esc(txt)}<span class="det">${esc(det)}</span></span>`;
+  return `<${tag} type="button" class="pill ${cls}"${abre} title="${esc(cs.map(c => c.status).join(", "))}${abre ? " · clique para mudar" : ""}"><span class="rot">${rot}: </span>${esc(txt)}<span class="det">${esc(det)}</span></${tag}>`;
 }
 
 async function carregar(){
@@ -1020,7 +1035,42 @@ $("#linhas").addEventListener("keydown", e => {
   const prox = e.target.closest(".lin").nextElementSibling; e.target.blur();
   if(prox) prox.querySelector("input").focus();
 });
-$("#linhas").addEventListener("click", e => { const n = e.target.closest(".nome,.foto"); if(n) abrir(n.closest(".lin").dataset.id); });
+$("#linhas").addEventListener("click", e => {
+  const b = e.target.closest("[data-canal-btn]");
+  if(b){ abrirMenuCanal(b, b.closest(".lin").dataset.id, b.dataset.canalBtn); return; }
+  const n = e.target.closest(".nome,.foto"); if(n) abrir(n.closest(".lin").dataset.id);
+});
+
+/* ------------------------------------------- marcar à mão a situação numa loja */
+function fecharMenuCanal(){ $("#menu-canal").classList.remove("on"); }
+document.addEventListener("click", e => { if(!e.target.closest("#menu-canal,[data-canal-btn]")) fecharMenuCanal(); });
+document.addEventListener("keydown", e => { if(e.key === "Escape") fecharMenuCanal(); });
+window.addEventListener("resize", fecharMenuCanal);
+
+function abrirMenuCanal(botao, id, canalNome){
+  const m = $("#menu-canal"), rot = CANAIS_NOMES[canalNome] || canalNome;
+  const deImport = canalNome !== "anota";   // iFood e 99 vêm do catálogo lido; o Anota é só à mão
+  m.innerHTML = `<b>${esc(rot)}: marcar como</b>
+    <button type="button" data-e="venda">🟢 à venda</button>
+    <button type="button" data-e="fora">🔴 fora de venda</button>
+    <button type="button" data-e="nao">⚪ não está</button>
+    <div class="nota">Muda só no painel. Nada é enviado para ${esc(rot)}.${
+      deImport ? "<br>Atenção: ler o catálogo do " + esc(rot) + " de novo refaz essa situação." : ""}</div>`;
+  const r = botao.getBoundingClientRect();
+  m.classList.add("on");
+  const alt = m.offsetHeight, larg = m.offsetWidth;
+  m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - larg - 8)) + "px";
+  m.style.top = (r.bottom + alt + 8 > window.innerHeight ? Math.max(8, r.top - alt - 4) : r.bottom + 4) + "px";
+  m.querySelectorAll("button").forEach(b => b.onclick = async () => {
+    fecharMenuCanal();
+    try{
+      await api("/api/produto/" + id + "/canal", {method:"POST",
+        body: JSON.stringify({canal: canalNome, estado: b.dataset.e}),
+        headers:{"X-Quem": encodeURIComponent(quemContando())}});
+      carregar(); carregarResumo();
+    }catch(err){ alert("Não consegui mudar: " + err.message); }
+  });
+}
 $("#d-x").onclick = () => $("#dlg").close();
 const abrirImportar = () => { $("#msg").textContent = ""; $("#dimp").showModal(); };
 $("#b-imp").onclick = abrirImportar; $("#b-imp2").onclick = abrirImportar;

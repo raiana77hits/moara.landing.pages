@@ -169,9 +169,10 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "13"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "14"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
+CANAIS_NOMES = {"anota": "Anota Aí", "nuvemshop": "Site (Nuvemshop)", "ifood": "iFood", "99food": "99Food"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS produtos (
@@ -2696,6 +2697,48 @@ def sugestoes_preco(con, pid):
     return [{"id": r["id"], "nome": r["nome"], "preco": r["preco"], "ean": r["ean"], "parecido": round(sc, 2)} for sc, r in achados[:4]]
 
 
+ESTADOS_CANAL = {
+    "venda": ("à venda", 1),
+    "fora": ("fora de venda", 0),
+    "nao": ("não está", None),       # None = tira o produto desse canal
+}
+
+
+def mudar_canal(con, pid, canal, estado, quem="painel"):
+    """Muda à mão a situação de um produto numa loja online. Só no painel:
+    nada é enviado para o Anota Aí, o iFood nem a 99Food."""
+    if canal not in CANAIS:
+        raise ValueError("Esta loja não está ligada neste painel.")
+    if estado not in ESTADOS_CANAL:
+        raise ValueError("Situação desconhecida.")
+    p = con.execute("SELECT nome, preco FROM produtos WHERE id=?", (pid,)).fetchone()
+    if not p:
+        raise ValueError("Produto não encontrado.")
+    antes = con.execute("SELECT * FROM canais WHERE produto_id=? AND canal=? ORDER BY id_variacao",
+                        (pid, canal)).fetchall()
+    if len(antes) > 1:
+        raise ValueError("Este produto tem mais de uma variação nesta loja; mude direto no painel da loja.")
+    rot = CANAIS_NOMES.get(canal, canal)
+    de = ("não está" if not antes else ("à venda" if antes[0]["vendendo"] else "fora de venda"))
+    texto, vendendo = ESTADOS_CANAL[estado]
+    if vendendo is None:
+        con.execute("DELETE FROM canais WHERE produto_id=? AND canal=?", (pid, canal))
+    else:
+        velho = dict(antes[0]) if antes else {}
+        con.execute("INSERT OR REPLACE INTO canais(produto_id,canal,id_variacao,id_externo,nome,preco,"
+                    "estoque,status,vendendo,atualizado_em) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (pid, canal, velho.get("id_variacao") or "", velho.get("id_externo"),
+                     velho.get("nome") or p["nome"],
+                     velho.get("preco") if velho.get("preco") is not None else p["preco"],
+                     velho.get("estoque") or "", "Marcado à mão: " + texto, vendendo, agora()))
+    con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                (pid, agora(), rot, de, texto, quem))
+    con.commit()
+    return {"ok": True, "canal": canal, "estado": estado, "texto": texto,
+            "canais": [dict(c) for c in con.execute(
+                "SELECT * FROM canais WHERE produto_id=? ORDER BY canal", (pid,))]}
+
+
 def apagar_produto(con, pid, quem="painel"):
     """Tira o produto do painel e guarda tudo na lixeira, para poder voltar atrás.
     Não apaga nada no iFood, na 99Food nem no Anota Aí: lá continua igual."""
@@ -5105,6 +5148,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(aplicar_preco_oficial(con, d.get("ids") or [], unquote(self.headers.get("X-Quem") or "painel")[:40]))
             if u.path == "/api/envio/marcar":
                 return self._json(marcar_envio(con, str(json.loads(self._corpo() or b"{}").get("destino") or "")))
+            if u.path.startswith("/api/produto/") and u.path.endswith("/canal"):
+                try:
+                    d = json.loads(self._corpo() or b"{}")
+                    return self._json(mudar_canal(con, int(u.path.split("/")[3]), str(d.get("canal") or ""),
+                                                  str(d.get("estado") or ""),
+                                                  unquote(self.headers.get("X-Quem") or "painel")[:40]))
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
             if u.path.startswith("/api/produto/") and u.path.endswith("/apagar"):
                 try:
                     return self._json(apagar_produto(con, int(u.path.split("/")[3]),
