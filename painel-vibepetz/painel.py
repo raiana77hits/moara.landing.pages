@@ -169,7 +169,7 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "11"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "12"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
 
@@ -295,7 +295,8 @@ CREATE TABLE IF NOT EXISTS de_para (
 
 -- catálogo do iFood (planilha exportada do portal), para saber ruptura e o que já existe lá
 CREATE TABLE IF NOT EXISTS ifood_catalogo (
-    ean TEXT PRIMARY KEY,
+    ean TEXT PRIMARY KEY,    -- só os dígitos do código, para casar com o código de barras
+    codigo TEXT,             -- o código como o iFood exportou (pode ser SM00201129657, da biblioteca)
     nome TEXT, em_venda INTEGER, bloqueio TEXT, preco REAL, qtd REAL, dt TEXT
 );
 
@@ -361,6 +362,11 @@ def conectar():
     if "preco_gz" not in colunas:           # preço OFICIAL: só muda quando o cadastro do Gestor Z é importado
         con.execute("ALTER TABLE produtos ADD COLUMN preco_gz REAL")
         con.execute("UPDATE produtos SET preco_gz=preco WHERE origem='gestorz' AND preco > 0")
+        con.commit()
+    if "codigo" not in {r["name"] for r in con.execute("PRAGMA table_info(ifood_catalogo)")}:
+        con.execute("ALTER TABLE ifood_catalogo ADD COLUMN codigo TEXT")
+        con.execute("DELETE FROM ifood_catalogo")     # relê o catálogo para pegar os códigos SM
+        con.execute("DELETE FROM meta WHERE chave='ifood_catalogo_em'")
         con.commit()
     for col, tipo in (("estimado", "REAL"), ("est_aviso", "TEXT"), ("categoria_id", "TEXT"),
                       ("categoria_nome", "TEXT"), ("ifood_depto", "TEXT"), ("ifood_cat", "TEXT"),
@@ -2947,13 +2953,16 @@ def importar_ifood_catalogo(con, raw, quem="painel"):
     con.execute("DELETE FROM ifood_catalogo")
     n = ruptura = em_venda = 0
     for l in linhas[1:]:
-        ean = "".join(c for c in str(g(l, ie) or "") if c.isdigit())
-        if not ean:
+        codigo = str(g(l, ie) or "").strip()
+        ean = "".join(c for c in codigo if c.isdigit())
+        if not ean and not codigo:
             continue
         bloqueio = str(g(l, ib) or "")
         venda = 1 if str(g(l, iv)).strip().lower() == "true" else 0
-        con.execute("INSERT OR REPLACE INTO ifood_catalogo(ean,nome,em_venda,bloqueio,preco,qtd,dt) VALUES(?,?,?,?,?,?,?)",
-                    (ean, g(l, inm), venda, bloqueio, num(g(l, ip)), num(g(l, iq)), str(g(l, idt) or "")))
+        con.execute("INSERT OR REPLACE INTO ifood_catalogo(ean,codigo,nome,em_venda,bloqueio,preco,qtd,dt) "
+                    "VALUES(?,?,?,?,?,?,?,?)",
+                    (ean or codigo.upper(), codigo, g(l, inm), venda, bloqueio,
+                     num(g(l, ip)), num(g(l, iq)), str(g(l, idt) or "")))
         n += 1
         ruptura += "Ruptura" in bloqueio
         em_venda += venda
@@ -2977,6 +2986,95 @@ def marcar_envio(con, destino):
     return {"ok": True, "destino": destino, "em": agora()}
 
 
+def _chave_nome(t):
+    """Nome sem acento, sem pontuação e sem palavrinhas, para comparar nomes do painel e do iFood."""
+    t = unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().lower()
+    t = re.sub(r"[^a-z0-9 ]", " ", t)
+    paradas = {"de", "da", "do", "para", "p", "com", "e", "a", "o", "os", "as", "em", "un", "sabor"}
+    return " ".join(w for w in t.split() if w not in paradas)
+
+
+def catalogo_ifood(con):
+    """O catálogo do iFood pronto para casar com os produtos do painel, de três jeitos:
+    pelo código de barras, pelo código da biblioteca do iFood (SM...) e pelo nome."""
+    por_ean, por_codigo, por_nome = {}, {}, {}
+    for r in con.execute("SELECT * FROM ifood_catalogo"):
+        cat = dict(r)
+        ean = (cat.get("ean") or "").lstrip("0")
+        if ean.isdigit() and ean:
+            por_ean[ean] = cat
+        cod = (cat.get("codigo") or cat.get("ean") or "").strip().upper()
+        if cod:
+            por_codigo[cod] = cat
+        k = _chave_nome(cat.get("nome"))
+        if k:
+            por_nome.setdefault(k, cat)
+    return {"ean": por_ean, "codigo": por_codigo, "nome": por_nome}
+
+
+def achar_no_ifood(cat, produto, codigos_app=()):
+    """Devolve (item do catálogo, como casou) ou (None, None)."""
+    ean = norm_ean(produto["ean"])
+    if ean and ean in cat["ean"]:
+        return cat["ean"][ean], "código de barras"
+    for c in codigos_app:                      # código da biblioteca do iFood guardado no painel
+        c = str(c or "").strip().upper()
+        if c and c in cat["codigo"]:
+            return cat["codigo"][c], "código do iFood"
+    k = _chave_nome(produto["nome"])
+    if k and k in cat["nome"]:
+        return cat["nome"][k], "nome igual"
+    return None, None
+
+
+def divergencias_ifood(con):
+    """Lista onde o painel e o catálogo do iFood discordam, para a gente arrumar."""
+    cat = catalogo_ifood(con)
+    if not cat["ean"] and not cat["codigo"]:
+        raise ValueError("O catálogo do iFood ainda não foi lido. Envie a planilha exportada do portal "
+                         "em “1. Catálogo do iFood”.")
+    codigos = collections.defaultdict(list)
+    for c in con.execute("SELECT produto_id, id_externo FROM canais WHERE canal='ifood'"):
+        if str(c["id_externo"] or "").strip():
+            codigos[c["produto_id"]].append(c["id_externo"])
+    vendendo = {c["produto_id"] for c in con.execute(
+        "SELECT produto_id FROM canais WHERE canal='ifood' AND vendendo=1")}
+    casados, achados, sem_match = [], set(), []
+    for p in con.execute("SELECT * FROM produtos ORDER BY nome COLLATE NOCASE"):
+        item, como = achar_no_ifood(cat, p, codigos.get(p["id"], ()))
+        if item:
+            achados.add(item["ean"])
+            if p["id"] not in vendendo:        # o painel acha que não está lá, mas está
+                casados.append({"id": p["id"], "nome": p["nome"], "ean": p["ean"] or "",
+                                "codigo_ifood": item.get("codigo") or item["ean"],
+                                "nome_no_ifood": item.get("nome") or "", "casou_por": como,
+                                "em_venda": bool(item.get("em_venda")),
+                                "bloqueio": item.get("bloqueio") or ""})
+        elif norm_ean(p["ean"]) or codigos.get(p["id"]):
+            sem_match.append({"id": p["id"], "nome": p["nome"], "ean": p["ean"] or ""})
+    so_no_ifood = [{"codigo": (c.get("codigo") or c["ean"]), "nome": c.get("nome") or "",
+                    "em_venda": bool(c.get("em_venda"))}
+                   for e, c in sorted(cat["codigo"].items()) if c["ean"] not in achados]
+    return {"catalogo": len(cat["codigo"]),
+            "ja_no_ifood": casados, "so_no_painel": sem_match, "so_no_ifood": so_no_ifood}
+
+
+def divergencias_ifood_csv(d):
+    saida = io.StringIO()
+    w = csv.writer(saida, delimiter=";")
+    w.writerow(["situacao", "produto_no_painel", "codigo_no_painel", "codigo_no_ifood",
+                "nome_no_ifood", "casou_por", "em_venda_no_ifood", "bloqueio"])
+    for i in d["ja_no_ifood"]:
+        w.writerow(["ja esta no iFood, o painel nao sabia", i["nome"], i["ean"], i["codigo_ifood"],
+                    i["nome_no_ifood"], i["casou_por"], "sim" if i["em_venda"] else "nao", i["bloqueio"]])
+    for i in d["so_no_painel"]:
+        w.writerow(["so no painel: nao achei no iFood", i["nome"], i["ean"], "", "", "", "", ""])
+    for i in d["so_no_ifood"]:
+        w.writerow(["so no iFood: nao existe no painel", "", "", i["codigo"], i["nome"], "",
+                    "sim" if i["em_venda"] else "nao", ""])
+    return "\ufeff" + saida.getvalue()
+
+
 def planilha_ifood(con, divisor=DIVISOR_APPS, so_novos=None):
     """Produtos conferidos ou cadastrados no painel, prontos para a planilha de importação do iFood.
     Preço = preço do painel / divisor. Estoque = estimado (ou contagem). O iFood atualiza preço e estoque de
@@ -2984,7 +3082,12 @@ def planilha_ifood(con, divisor=DIVISOR_APPS, so_novos=None):
     o estoque atual: por isso item em ruptura também vai, com o estoque do painel."""
     if not 0.05 <= divisor <= 1.0:
         raise ValueError("O divisor do preço precisa estar entre 0,05 e 1.")
-    catalogo = {r["ean"]: dict(r) for r in con.execute("SELECT * FROM ifood_catalogo")}
+    cat = catalogo_ifood(con)
+    catalogo = cat["codigo"]
+    codigos_app = collections.defaultdict(list)
+    for c in con.execute("SELECT produto_id, id_externo FROM canais WHERE canal='ifood'"):
+        if str(c["id_externo"] or "").strip():
+            codigos_app[c["produto_id"]].append(c["id_externo"])
     itens, falta, vistos = [], collections.defaultdict(list), set()
     consulta, args = "SELECT * FROM produtos WHERE (estoque IS NOT NULL OR origem='manual')", []
     if so_novos in DESTINOS_ENVIO:      # só o contado depois do último envio marcado para esse destino
@@ -3008,15 +3111,15 @@ def planilha_ifood(con, divisor=DIVISOR_APPS, so_novos=None):
             continue
         base = p["estimado"] if p["estimado"] is not None else p["estoque"]
         qtd = max(0, int(math.floor(base)))
-        cat = catalogo.get(ean)
-        ruptura = bool(cat and "Ruptura" in (cat["bloqueio"] or ""))
+        item, _como = achar_no_ifood(cat, p, codigos_app.get(p["id"], ()))
+        ruptura = bool(item and "Ruptura" in (item["bloqueio"] or ""))
         preco = preco_app(pe, divisor)
         itens.append({"ean": int(ean), "nome": p["nome"], "preco": preco, "qtd": qtd, "ativo": 1 if qtd > 0 else 0,
-                      "no_ifood": bool(cat), "ruptura": ruptura, "caixa": pe})
+                      "no_ifood": bool(item), "ruptura": ruptura, "caixa": pe})
     enviados = {str(i["ean"]) for i in itens}
-    for e, cat in catalogo.items():              # em ruptura no iFood e sem contagem: não dá para mandar estoque
-        if "Ruptura" in (cat["bloqueio"] or "") and e not in enviados:
-            falta["ruptura_sem_contagem"].append(cat["nome"] or e)
+    for e, c in catalogo.items():              # em ruptura no iFood e sem contagem: não dá para mandar estoque
+        if "Ruptura" in (c["bloqueio"] or "") and (c["ean"] or "").lstrip("0") not in enviados:
+            falta["ruptura_sem_contagem"].append(c["nome"] or e)
     novos = sum(1 for i in itens if not i["no_ifood"])
     return {"divisor": divisor, "total": len(itens), "no_ifood": len(itens) - novos, "novos_no_ifood": novos,
             "zerados": sum(1 for i in itens if i["qtd"] == 0),
@@ -4738,6 +4841,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._arquivo("index.html", "text/html; charset=utf-8")
             if u.path == "/conferir":
                 return self._arquivo("conferir.html", "text/html; charset=utf-8")
+            if u.path in ("/api/ifood/divergencias", "/api/ifood/divergencias.csv"):
+                try:
+                    d = divergencias_ifood(con)
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
+                if u.path.endswith(".csv"):
+                    corpo = divergencias_ifood_csv(d).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/csv; charset=utf-8")
+                    self.send_header("Content-Disposition", 'attachment; filename="ifood_divergencias.csv"')
+                    self.send_header("Content-Length", str(len(corpo)))
+                    self.end_headers()
+                    self.wfile.write(corpo)
+                    return
+                r = dict(d)
+                for k in ("ja_no_ifood", "so_no_painel", "so_no_ifood"):
+                    r[k] = {"n": len(d[k]), "itens": d[k][:200]}
+                return self._json(r)
             if u.path == "/api/modelos":
                 return self._json(estado_modelos())
             if u.path == "/api/lixeira":

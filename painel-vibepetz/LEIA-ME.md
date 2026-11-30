@@ -127,6 +127,32 @@ e quais não deu para casar (com o nome do arquivo, para você renomear e tentar
 As fotos ficam **só no painel** (pasta `fotos`, ao lado do `banco.db`). Nada é enviado para o iFood,
 para a 99Food nem para a Anota Aí.
 
+## Conferir o painel contra o catálogo do iFood
+
+O iFood recusa um item dizendo **"item já cadastrado"** quando ele já existe na loja.
+Isso acontecia porque o painel só sabia casar os produtos pelo **código de barras**, e no iFood
+as rações a granel estão cadastradas com o **código da biblioteca dele** (`SM00201162440` e
+parecidos), sem código de barras nenhum. O painel não casava, achava que o item era novo, e o
+iFood recusava.
+
+Agora o painel casa de três jeitos, nesta ordem: **código de barras → código da biblioteca do
+iFood → nome igual** (sem acento e sem as palavrinhas, para "Raçao Golden" bater com
+"Ração Golden").
+
+Para ver onde os dois discordam: **Ferramentas > Planilhas dos apps > 1. Catálogo do iFood >
+🔀 Conferir o que o painel e o iFood discordam**. Sai em três listas:
+
+| Lista | O que fazer |
+| --- | --- |
+| Já estão no iFood, mas o painel achava que não | Nada: o painel se corrigiu sozinho, eram esses que davam "item já cadastrado" |
+| Estão no iFood e não existem no painel | Falta na sua planilha de estoque geral, ou o nome está muito diferente |
+| Estão no painel e não achei no iFood | São os realmente novos, esses o iFood cadastra |
+
+Dá para baixar a comparação inteira em CSV para abrir no Excel.
+
+Depois de atualizar o painel, **o catálogo do iFood precisa ser lido de novo** (o painel limpa o
+que tinha guardado, porque antes ele jogava fora os códigos `SM…`).
+
 ## Como saber se a versao nova esta valendo
 
 Depois de copiar os arquivos novos, **feche a janela preta e abra o `iniciar.bat` de novo**.

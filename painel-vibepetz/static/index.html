@@ -568,7 +568,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "11";
+const VERSAO = "12";
 const $ = s => document.querySelector(s);
 // divisor de preco dos apps: vem de marca.json pela rota /api/marca
 const CANAIS_NOMES = {anota:"Anota Aí", nuvemshop:"Site (Nuvemshop)", ifood:"iFood", "99food":"99Food"};
@@ -1414,7 +1414,8 @@ async function abrirIfood(){
                 + faltaModelo("n99_adicionar_modelo.xlsx", "planilha da 99Food (adicionar itens)") + resultado99;
   const secIf = `<section><b>1. Catálogo do iFood</b>
       <p>${p.catalogo_lido ? `Catálogo lido em ${data(p.catalogo_em)}.` : "Ainda não li o catálogo do iFood."} Envie a planilha exportada do portal do iFood (a que tem as colunas <i>ean_do_produto</i> e <i>em_venda</i>): é dela que o painel sabe quais itens estão em <b>ruptura</b> e quais já existem lá.</p>
-      <input type="file" id="if-cat" accept=".xlsx"><div id="if-cat-msg" role="status"></div></section>
+      <input type="file" id="if-cat" accept=".xlsx"><div id="if-cat-msg" role="status"></div>
+      ${p.catalogo_lido ? '<div style="margin-top:10px"><button type="button" id="if-div-ver">🔀 Conferir o que o painel e o iFood discordam</button></div><div id="if-div-res"></div>' : ""}</section>
     <section><b>2. Regra de preço</b>
       <p>Preço no iFood = preço do painel ÷ <input id="if-div" inputmode="decimal" value="${esc(ifd.divisor)}" style="width:70px;padding:6px;border:1px solid var(--line);border-radius:6px"> <button id="if-aplicar">Recalcular</button></p>
       <p>Canal na planilha: <select id="if-canal">${[["shop","iFood Shop"],["app","iFood App"],["white","White Label"]].map(([k, n]) => `<option value="${k}" ${ifd.canal === k ? "selected" : ""}>${n}</option>`).join("")}</select></p></section>
@@ -1458,6 +1459,29 @@ async function abrirIfood(){
       abrirIfood();
     }catch(err){ $("#md-msg").textContent = " " + err.message; }
   });
+  if($("#if-div-ver")) $("#if-div-ver").onclick = async e => {
+    const cx = $("#if-div-res"); e.target.disabled = true; cx.innerHTML = "<p>Comparando…</p>";
+    try{
+      const d = await api("/api/ifood/divergencias");
+      const tab = (itens, cols) => `<div class="rolagem"><table class="mini"><thead><tr>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr></thead><tbody>${
+        itens.map(i => `<tr>${cols.map(c => `<td>${esc(c[1](i))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+      const a = d.ja_no_ifood, b = d.so_no_ifood, c2 = d.so_no_painel;
+      cx.innerHTML = `
+        <p style="margin-top:10px">Catálogo do iFood: <b>${num(d.catalogo)}</b> itens.</p>
+        <section><b>${num(a.n)} produtos JÁ estão no iFood, mas o painel achava que não</b>
+          <p style="font-size:13px;color:var(--muted)">É por causa deles que o iFood responde “item já cadastrado”. O painel casou pelo código da biblioteca (SM…) ou pelo nome.</p>
+          ${a.n ? tab(a.itens, [["Produto no painel", i => i.nome], ["Código no painel", i => i.ean || "—"],
+                                ["Código no iFood", i => i.codigo_ifood], ["Nome no iFood", i => i.nome_no_ifood],
+                                ["Casou por", i => i.casou_por], ["À venda lá", i => i.em_venda ? "sim" : "não"]]) : "<p>Nenhum. 👍</p>"}</section>
+        <section><b>${num(b.n)} itens estão no iFood e NÃO existem no painel</b>
+          <p style="font-size:13px;color:var(--muted)">Ou têm nome bem diferente, ou faltam mesmo na sua planilha de estoque.</p>
+          ${b.n ? tab(b.itens, [["Código no iFood", i => i.codigo], ["Nome no iFood", i => i.nome], ["À venda", i => i.em_venda ? "sim" : "não"]]) : "<p>Nenhum.</p>"}</section>
+        <section><b>${num(c2.n)} produtos do painel que não achei no iFood</b>
+          ${c2.n ? tab(c2.itens, [["Produto", i => i.nome], ["Código", i => i.ean || "—"]]) : "<p>Nenhum.</p>"}</section>
+        <p><a class="btn" href="/api/ifood/divergencias.csv">Baixar esta comparação (CSV)</a></p>`;
+    }catch(err){ cx.innerHTML = `<div class="erro-msg">${esc(err.message)}</div>`; }
+    e.target.disabled = false;
+  };
   if($("#if-cat")) $("#if-cat").onchange = async e => {
     const f2 = e.target.files[0]; if(!f2) return; $("#if-cat-msg").textContent = "Lendo o catálogo…";
     try{ const r = await api("/api/importar/ifood-catalogo", {method:"POST", body: await f2.arrayBuffer()}); $("#if-cat-msg").innerHTML = `<div class="ok-msg">Pronto: ${num(r.itens)} itens, ${num(r.em_venda)} em venda, ${num(r.ruptura)} em ruptura.</div>`; setTimeout(abrirIfood, 1200); }
