@@ -169,7 +169,7 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "10"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "11"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
 
@@ -2791,16 +2791,81 @@ def desfazer_contagem(con, pid, quem="painel"):
 MODELO_IFOOD = os.path.join(STATIC, "modelos", "ifood_planilha_modelo.xlsx")
 
 
+def pasta_modelos():
+    return os.path.join(STATIC, "modelos")
+
+
+def achar_modelo_vizinho(nome):
+    """Procura o modelo nas OUTRAS pastas de painel que estão ao lado desta.
+    Serve para quem tem dois painéis na mesma pasta e só baixou os modelos em um deles."""
+    pai = os.path.dirname(BASE)
+    try:
+        vizinhas = sorted(os.listdir(pai))
+    except OSError:
+        return None
+    for v in vizinhas:
+        caminho = os.path.join(pai, v, "static", "modelos", nome)
+        if os.path.abspath(caminho) != os.path.abspath(os.path.join(pasta_modelos(), nome)) \
+                and os.path.isfile(caminho):
+            return caminho
+    return None
+
+
 def ler_modelo(caminho):
-    """Lê um modelo de planilha da pasta static/modelos, com aviso claro se faltar."""
+    """Lê um modelo de planilha da pasta static/modelos.
+    Se faltar aqui, procura na pasta do outro painel que está ao lado e traz uma cópia."""
+    nome = os.path.basename(caminho)
     try:
         with open(caminho, "rb") as f:
             return f.read()
     except FileNotFoundError:
-        raise ValueError(
-            "Falta o modelo de planilha %s na pasta static/modelos deste painel. "
-            "Copie a pasta static/modelos do outro painel para cá e tente de novo."
-            % os.path.basename(caminho)) from None
+        pass
+    vizinho = achar_modelo_vizinho(nome)
+    if vizinho:
+        with open(vizinho, "rb") as f:
+            raw = f.read()
+        try:                              # guarda a cópia aqui para não precisar procurar de novo
+            os.makedirs(pasta_modelos(), exist_ok=True)
+            with open(caminho, "wb") as f:
+                f.write(raw)
+            print("Modelo %s copiado de %s" % (nome, vizinho))
+        except OSError as e:
+            print("Não consegui guardar a cópia do modelo %s aqui: %s" % (nome, e))
+        return raw
+    raise ValueError(
+        "Falta o modelo de planilha %s. Ele é a planilha em branco que o portal do iFood (ou da 99Food) "
+        "manda baixar. Coloque o arquivo na pasta %s e tente de novo, ou use o botão "
+        "“Enviar o modelo de planilha” na tela Planilhas dos apps."
+        % (nome, pasta_modelos())) from None
+
+
+def estado_modelos():
+    """Diz quais modelos de planilha este painel já tem."""
+    itens = []
+    for nome, para_que in (("ifood_planilha_modelo.xlsx", "planilha do iFood"),
+                           ("n99_editar_modelo.xlsx", "planilha da 99Food (editar itens)"),
+                           ("n99_adicionar_modelo.xlsx", "planilha da 99Food (adicionar itens)")):
+        aqui = os.path.isfile(os.path.join(pasta_modelos(), nome))
+        itens.append({"arquivo": nome, "para_que": para_que, "tem": aqui,
+                      "no_outro_painel": bool(not aqui and achar_modelo_vizinho(nome))})
+    return {"pasta": pasta_modelos(), "itens": itens}
+
+
+def guardar_modelo(nome, raw):
+    """Guarda um modelo de planilha enviado pela tela."""
+    nomes = {"ifood_planilha_modelo.xlsx", "n99_editar_modelo.xlsx", "n99_adicionar_modelo.xlsx"}
+    if nome not in nomes:
+        raise ValueError("Nome de modelo desconhecido: %s" % nome)
+    if not raw[:2] == b"PK":
+        raise ValueError("Esse arquivo não é uma planilha .xlsx. Baixe o modelo em branco no portal do app.")
+    try:
+        zipfile.ZipFile(io.BytesIO(raw)).read("xl/worksheets/sheet1.xml")
+    except Exception:
+        raise ValueError("Não consegui ler essa planilha. Envie o arquivo .xlsx do jeito que o portal baixou.") from None
+    os.makedirs(pasta_modelos(), exist_ok=True)
+    with open(os.path.join(pasta_modelos(), nome), "wb") as f:
+        f.write(raw)
+    return {"ok": True, "arquivo": nome}
 LINHAS_POR_PLANILHA = 999          # o modelo do iFood tem 999 linhas de dados
 
 
@@ -4653,6 +4718,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._arquivo("index.html", "text/html; charset=utf-8")
             if u.path == "/conferir":
                 return self._arquivo("conferir.html", "text/html; charset=utf-8")
+            if u.path == "/api/modelos":
+                return self._json(estado_modelos())
             if u.path == "/api/lixeira":
                 return self._json(lista_lixeira(con))
             if u.path == "/api/marca":
@@ -4886,6 +4953,12 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     return self._json(apagar_produto(con, int(u.path.split("/")[3]),
                                                      unquote(self.headers.get("X-Quem") or "painel")[:40]))
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
+            if u.path == "/api/modelos/enviar":
+                try:
+                    alvo = unquote((parse_qs(u.query).get("arquivo") or [""])[0])
+                    return self._json(guardar_modelo(alvo, self._corpo()))
                 except ValueError as e:
                     return self._json({"erro": str(e)}, 400)
             if u.path == "/api/lixeira/restaurar":

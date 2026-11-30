@@ -127,6 +127,29 @@ e quais não deu para casar (com o nome do arquivo, para você renomear e tentar
 As fotos ficam **só no painel** (pasta `fotos`, ao lado do `banco.db`). Nada é enviado para o iFood,
 para a 99Food nem para a Anota Aí.
 
+## Os modelos de planilha do iFood e da 99Food
+
+Para gerar a planilha que você sobe no portal do iFood (ou da 99Food), o painel precisa do
+**modelo**: a planilha em branco que o próprio portal manda baixar. Ela fica na pasta
+`static/modelos` deste painel, com estes nomes:
+
+| Arquivo | Para que serve |
+| --- | --- |
+| `ifood_planilha_modelo.xlsx` | planilha do iFood |
+| `n99_editar_modelo.xlsx` | planilha da 99Food, para editar itens |
+| `n99_adicionar_modelo.xlsx` | planilha da 99Food, para adicionar itens |
+
+Se faltar algum, o painel resolve de três jeitos, nesta ordem:
+
+1. **Acha sozinho**: se a pasta do outro painel estiver ao lado desta, ele pega a cópia de lá e
+   guarda aqui. Você não precisa fazer nada.
+2. **Você envia pela tela**: em **Ferramentas > Planilhas dos apps** aparece o aviso
+   "Falta o modelo" com o botão **📁 Enviar o modelo**. Escolha o arquivo e pronto, fica guardado.
+3. **Você copia à mão**: coloque o arquivo na pasta `static/modelos` deste painel.
+
+Esses arquivos não vêm no zip porque são planilhas, e o painel não guarda planilhas junto
+com o programa.
+
 ## Apagar um produto do painel (e trazer de volta)
 
 Abra o produto, desça até o fim da ficha e clique em **🗑️ Apagar este produto do painel**.

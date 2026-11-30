@@ -568,7 +568,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "10";
+const VERSAO = "11";
 const $ = s => document.querySelector(s);
 // divisor de preco dos apps: vem de marca.json pela rota /api/marca
 const CANAIS_NOMES = {anota:"Anota Aí", nuvemshop:"Site (Nuvemshop)", ifood:"iFood", "99food":"99Food"};
@@ -1380,6 +1380,16 @@ async function abrirIfood(){
   const q = "divisor=" + encodeURIComponent(ifd.divisor) + "&canal=" + ifd.canal;
   const qi = q + (ifd.novos ? "&so_novos=1" : "");     // só o iFood sabe filtrar "contados depois do último envio"
   let n9 = null; try{ n9 = await api("/api/n99/previa?" + q); }catch(e){ n9 = {erro:e.message}; }
+  let mods = {itens:[]}; try{ mods = await api("/api/modelos"); }catch(e){}
+  // bloco que aparece quando falta a planilha em branco (o "modelo") que o portal do app manda baixar
+  const faltaModelo = (arquivo, oque) => {
+    const m = (mods.itens || []).find(i => i.arquivo === arquivo);
+    if(!m || m.tem) return "";
+    return `<p class="erro-msg"><b>Falta o modelo da ${oque}.</b> O modelo é a planilha em branco que o portal manda baixar.
+      ${m.no_outro_painel ? "Achei uma cópia na pasta do outro painel: é só clicar em baixar que o painel traz sozinho." :
+        `Escolha o arquivo aqui embaixo e o painel guarda para sempre.<br>
+         <label class="btn" for="md-${arquivo}" style="margin-top:6px">📁 Enviar o modelo (${esc(arquivo)})<input type="file" class="md-env" id="md-${arquivo}" data-arq="${esc(arquivo)}" accept=".xlsx" hidden></label>`}</p>`;
+  };
   const ok99 = n9 && !n9.erro;
   const catalogo99 = `<section><b>1. Catálogo da 99Food</b>
       <p>${ok99 ? `Catálogo lido em ${data(n9.catalogo_em)} · ${num(n9.itens_99)} itens, ${num(n9.ativos_com_estoque)} com estoque.` : "Ainda não li o catálogo da 99Food."} No portal da 99: <i>Cardápio da loja</i> &gt; <i>Editar itens em lote</i> &gt; link <b>“Baixar dados de todos os itens”</b>. Envie esse arquivo (<i>grocery_shop_item_download….xlsx</i>): é dele que o painel sabe quais itens já existem na 99 e o que está ativo.</p>
@@ -1400,7 +1410,8 @@ async function abrirIfood(){
         <a class="btn pri" href="/api/n99/editar.xlsx?${q}">Editar: planilha completa (${num(n9.zerar + n9.atualizar)})</a>
         ${n9.novos ? `<a class="btn" href="/api/n99/adicionar.xlsx?${q}&teste=1">Novos: teste (5)</a><a class="btn" href="/api/n99/adicionar.xlsx?${q}">Novos: completa (${num(n9.novos)})</a>` : ""}
         <a class="btn" href="/api/n99/revisar.csv?${q}">Lista para conferir</a></div></section>`;
-  const sec99 = catalogo99 + regra99 + resultado99;
+  const sec99 = catalogo99 + regra99 + faltaModelo("n99_editar_modelo.xlsx", "planilha da 99Food (editar itens)")
+                + faltaModelo("n99_adicionar_modelo.xlsx", "planilha da 99Food (adicionar itens)") + resultado99;
   const secIf = `<section><b>1. Catálogo do iFood</b>
       <p>${p.catalogo_lido ? `Catálogo lido em ${data(p.catalogo_em)}.` : "Ainda não li o catálogo do iFood."} Envie a planilha exportada do portal do iFood (a que tem as colunas <i>ean_do_produto</i> e <i>em_venda</i>): é dela que o painel sabe quais itens estão em <b>ruptura</b> e quais já existem lá.</p>
       <input type="file" id="if-cat" accept=".xlsx"><div id="if-cat-msg" role="status"></div></section>
@@ -1414,7 +1425,8 @@ async function abrirIfood(){
       <p><b>${num(p.total)}</b> produtos (${num(p.no_ifood)} já no iFood · ${num(p.novos_no_ifood)} novos, que o iFood cadastra sozinho) · ${num(p.zerados)} com estoque 0 · <b>${num(p.ruptura)}</b> estão em ruptura no iFood e voltam com o estoque do painel para o iFood destravar.</p>
       <p style="color:var(--muted);font-size:13px">Estoque = estimado do painel (contagem + notas − vendas). O iFood atualiza preço e estoque de quem já existe e cadastra quem não existe. Ativo = 1 quando tem estoque.</p>
       ${aviso("ruptura_sem_contagem", "em ruptura no iFood, mas sem contagem no painel. Conte esses itens para eles voltarem a vender.")}${aviso("sem_preco", "sem preço no painel.")}${aviso("sem_contagem", "cadastrado mas sem contagem.")}${aviso("sem_codigo", "sem código de barras válido.")}
-      ${p.itens.length ? `<div class="rolagem"><table class="mini"><thead><tr><th>Produto</th><th>Caixa</th><th>iFood</th><th>Estoque</th></tr></thead><tbody>${p.itens.map(i => `<tr><td>${esc(i.nome)}</td><td>${brl(i.caixa)}</td><td>${brl(i.preco)}</td><td>${i.qtd}${i.ruptura ? " (ruptura)" : ""}</td></tr>`).join("")}</tbody></table></div><small>Mostrando os 12 primeiros.</small>` : ""}
+      ${p.itens.length ? `<div class="rolagem"><table class="mini"><thead><tr><th>Produto</th><th>${USA_CAIXA ? "Caixa" : "Loja"}</th><th>iFood</th><th>Estoque</th></tr></thead><tbody>${p.itens.map(i => `<tr><td>${esc(i.nome)}</td><td>${brl(i.caixa)}</td><td>${brl(i.preco)}</td><td>${i.qtd}${i.ruptura ? " (ruptura)" : ""}</td></tr>`).join("")}</tbody></table></div><small>Mostrando os 12 primeiros.</small>` : ""}
+      ${faltaModelo("ifood_planilha_modelo.xlsx", "planilha do iFood")}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
         ${p.total ? Array.from({length:p.arquivos}, (_, k) => `<a class="btn pri" href="/api/ifood/planilha?${qi}&parte=${k + 1}">Baixar planilha${p.arquivos > 1 ? " " + (k + 1) + " de " + p.arquivos : ""}</a>`).join("") : ""}
         <a class="btn" href="/api/ifood/revisar.csv?${qi}">Baixar lista para conferir</a></div>
@@ -1437,6 +1449,15 @@ async function abrirIfood(){
   };
   if($("#if-canal")) $("#if-canal").onchange = e => { ifd.canal = e.target.value; abrirIfood(); };
   if($("#if-aplicar")) $("#if-aplicar").onclick = () => { ifd.divisor = $("#if-div").value || DIV_APPS; abrirIfood(); };
+  c.querySelectorAll(".md-env").forEach(inp => inp.onchange = async e => {
+    const f2 = e.target.files[0]; if(!f2) return;
+    const caixa = e.target.closest("p");
+    caixa.insertAdjacentHTML("beforeend", '<span id="md-msg"> Guardando…</span>');
+    try{
+      await api("/api/modelos/enviar?arquivo=" + encodeURIComponent(e.target.dataset.arq), {method:"POST", body: await f2.arrayBuffer()});
+      abrirIfood();
+    }catch(err){ $("#md-msg").textContent = " " + err.message; }
+  });
   if($("#if-cat")) $("#if-cat").onchange = async e => {
     const f2 = e.target.files[0]; if(!f2) return; $("#if-cat-msg").textContent = "Lendo o catálogo…";
     try{ const r = await api("/api/importar/ifood-catalogo", {method:"POST", body: await f2.arrayBuffer()}); $("#if-cat-msg").innerHTML = `<div class="ok-msg">Pronto: ${num(r.itens)} itens, ${num(r.em_venda)} em venda, ${num(r.ruptura)} em ruptura.</div>`; setTimeout(abrirIfood, 1200); }
