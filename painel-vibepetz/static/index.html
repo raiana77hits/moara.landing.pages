@@ -580,7 +580,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "15";
+const VERSAO = "16";
 const $ = s => document.querySelector(s);
 // divisor de preco dos apps: vem de marca.json pela rota /api/marca
 const CANAIS_NOMES = {anota:"Anota Aí", nuvemshop:"Site (Nuvemshop)", ifood:"iFood", "99food":"99Food"};
@@ -604,7 +604,7 @@ const NAV = [
   ["Problemas", [["vende_sem_estoque","Sem estoque, mas à venda"],["parado_com_estoque","Com estoque, mas fora de venda"]]],
   ["Contados ainda não enviados", DESTINOS_ON.map(d => ["novo_" + d, DESTINOS_NOMES[d]])],
   ...CANAIS_ON.map(c => [CANAIS_NOMES[c], [["vendendo_" + c,"À venda"],["no_" + c,"Cadastrado"],["fora_" + c,"Não está"]]]),
-  ["Cadastro", [...(USA_CAIXA ? [["sem_gestorz","Fora do Gestor Z"]] : []),["sem_ean","Sem código de barras real"],["em_nenhum_canal","Em nenhuma loja online"],["sem_foto","Sem foto"],["foto_tirada","Fotos tiradas na prateleira"],["cadastro_manual","Cadastrados à mão"]]],
+  ["Cadastro", [...(USA_CAIXA ? [["sem_gestorz","Fora do Gestor Z"]] : []),["sem_descricao","Sem descrição"],["sem_ean","Sem código de barras real"],["em_nenhum_canal","Em nenhuma loja online"],["sem_foto","Sem foto"],["foto_tirada","Fotos tiradas na prateleira"],["cadastro_manual","Cadastrados à mão"]]],
 ];
 const NOME_FILTRO = {};
 NAV.forEach(([t, its]) => its.forEach(([k, n]) => NOME_FILTRO[k] = (["Nuvemshop","iFood","99Food"].includes(t) ? t + ": " : t.startsWith("Contados") ? "Contados e não enviados: " : "") + n));
@@ -838,6 +838,8 @@ async function abrir(id){
       <label class="campo" for="e-nome">Nome</label><input id="e-nome" value="${esc(p.nome)}" maxlength="150" autocomplete="off">
       <label class="campo" for="e-preco">Preço de venda (R$)</label><input id="e-preco" inputmode="decimal" value="${p.preco != null ? String(p.preco).replace(".", ",") : ""}" autocomplete="off">
       <label class="campo" for="e-ean">Código de barras</label><input id="e-ean" inputmode="numeric" value="${esc(p.ean || "")}" autocomplete="off">
+      <label class="campo" for="e-desc">Descrição (vai para o iFood)</label>
+      <textarea id="e-desc" rows="4" maxlength="8000" placeholder="O que é o produto, para qual bicho, tamanho da embalagem…">${esc(p.descricao || "")}</textarea>
       <label class="campo" for="e-cat">Categoria da loja</label><select id="e-cat"><option value="">— sem categoria —</option>${catsLista.map(k => `<option value="${esc(k.id)}" ${k.id === p.categoria_id ? "selected" : ""}>${esc(k.nome)}</option>`).join("")}</select>
       ${catsLista.length ? "" : '<button id="e-lercats" style="margin-top:6px">Ler categorias da loja agora</button>'}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="pri" id="e-salvar">Salvar no painel</button>
@@ -855,6 +857,7 @@ async function abrir(id){
       <dt>Estoque oficial</dt><dd><b>${p.estoque ?? "não conferido"}</b>${p.conferido_em ? " · " + data(p.conferido_em) : ""}</dd>
       <dt>Estoque estimado</dt><dd>${p.estimado != null ? "<b>" + fmtN(p.estimado) + "</b> " + (USA_CAIXA ? "(contagem + notas − vendas do caixa e do site; iFood e 99 ainda não entram)" : "(vem da contagem; as vendas dos aplicativos ainda não são descontadas)") : (p.est_aviso === "peso" ? "vende por peso: sem estimativa" : "precisa de contagem")}</dd>
       ${USA_CAIXA ? `<dt>Saldo no Gestor Z</dt><dd>${esc(p.gz_saldo) || "sem controle"}</dd>` : ""}
+      <dt>Descrição para o iFood</dt><dd>${p.descricao ? esc(p.descricao) : "<b style=\"color:var(--warn)\">ainda não escrita</b>"}</dd>
       <dt>Situação estimada</dt><dd>${esc(p.situacao) || "—"}</dd>
       ${USA_CAIXA ? `<dt>Ação sugerida</dt><dd>${esc(p.acao) || "—"}</dd>
       <dt>Vendas no ano (caixa)</dt><dd>${p.vendas_ano ?? "—"}</dd>
@@ -879,7 +882,8 @@ async function abrir(id){
       <div id="ap-msg" role="status" style="margin-top:6px"></div>
     </details>`;
   const salvarEdicao = async () => {
-    const corpo = {nome:$("#e-nome").value, preco:$("#e-preco").value, ean:$("#e-ean").value, categoria_id:$("#e-cat").value, quem:quemContando()};
+    const corpo = {nome:$("#e-nome").value, preco:$("#e-preco").value, ean:$("#e-ean").value,
+                   descricao:$("#e-desc").value, categoria_id:$("#e-cat").value, quem:quemContando()};
     $("#e-msg").className = ""; $("#e-msg").textContent = "Salvando…";
     await api("/api/produto/" + id, {method:"POST", body:JSON.stringify(corpo)});
   };
@@ -1081,7 +1085,7 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "9.8";
+const BUILD = "9.9";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){

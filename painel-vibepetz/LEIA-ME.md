@@ -145,6 +145,22 @@ Para resolver cada um, escolha um caminho:
 - **O produto não tem código de barras mesmo** (granel, rodo, vassoura): deixe o código vazio na
   planilha e cadastre esse item à mão no portal do iFood, pela biblioteca deles.
 
+## Descrição do produto (é ela que vai para o iFood)
+
+Cada produto tem agora um campo **Descrição**. É esse texto que o painel manda no campo
+`details.description` da API do iFood. Antes ia só o nome do produto repetido, que não ajudava
+ninguém a decidir a compra.
+
+Onde mexer:
+
+- **Na ficha do produto**: abra o produto, clique em **✏️ Editar produto** e escreva no campo
+  **Descrição (vai para o iFood)**. Cabem até 8.000 letras.
+- **Em lote, por planilha**: a planilha de estoque geral aceita uma coluna **Descrição**.
+  Importe e todos os produtos daquela planilha recebem a descrição de uma vez.
+- **Para achar os que faltam**: na lista de produtos, filtro **Sem descrição**, no grupo Cadastro.
+
+A descrição também sai no **Baixar lista (CSV)**, para você revisar tudo no Excel.
+
 ## Conferir o painel contra o catálogo do iFood
 
 O iFood recusa um item dizendo **"item já cadastrado"** quando ele já existe na loja.

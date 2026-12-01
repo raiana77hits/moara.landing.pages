@@ -169,7 +169,7 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "15"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "16"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
 CANAIS_NOMES = {"anota": "Anota Aí", "nuvemshop": "Site (Nuvemshop)", "ifood": "iFood", "99food": "99Food"}
@@ -371,7 +371,7 @@ def conectar():
         con.commit()
     for col, tipo in (("estimado", "REAL"), ("est_aviso", "TEXT"), ("categoria_id", "TEXT"),
                       ("categoria_nome", "TEXT"), ("ifood_depto", "TEXT"), ("ifood_cat", "TEXT"),
-                      ("foto_drive", "TEXT"), ("criado_em", "TEXT")):
+                      ("foto_drive", "TEXT"), ("criado_em", "TEXT"), ("descricao", "TEXT")):
         if col not in colunas:
             con.execute(f"ALTER TABLE produtos ADD COLUMN {col} {tipo}")
         con.commit()
@@ -504,6 +504,7 @@ def importar_estoque_geral(con, raw, data_contagem="", quem="painel"):
         "sit_ifood": ix("SITUACAO NO IFOOD"), "preco_ifood": ix("PRECO IFOOD ATUAL"),
         "qtd_ifood": ix("QTD IFOOD"), "foto_drive": ix("FOTO NO DRIVE"),
         "arquivo_foto": ix("ARQUIVO DA FOTO"), "foto_anota": ix("FOTO NO ANOTA"),
+        "descricao": ix("DESCRICAO", "DESCRICAO DO PRODUTO"),
     }
     if col["nome"] is None or col["ean"] is None:
         raise ValueError("Não achei as colunas \"Nome no estoque da loja\" e \"Código loja / EAN\". "
@@ -552,6 +553,7 @@ def importar_estoque_geral(con, raw, data_contagem="", quem="painel"):
         campos = dict(nome=nome or cod_ifood, atualizado_em=agora())
         for chave, valor_ in (("grupo", txt(g(l, "grupo"))), ("ean", ean_txt),
                               ("categoria_nome", txt(g(l, "cat_anota"))),
+                              ("descricao", txt(g(l, "descricao"))),
                               ("foto_drive", txt(g(l, "arquivo_foto")) if sim(g(l, "foto_drive")) else "")):
             if valor_:                      # célula vazia não apaga o que já está no painel
                 campos[chave] = valor_
@@ -1109,7 +1111,9 @@ def ifood_item_corpo(p, divisor=DIVISOR_APPS):
     det = {}
     if p["foto_url"]:
         det["imageUrl"] = p["foto_url"]
-    det["description"] = corpo["name"]
+    # descrição de verdade quando existe; sem ela o iFood recebia só o nome repetido
+    desc = " ".join(str(p["descricao"] or "").split())
+    det["description"] = desc[:8000] if desc else corpo["name"]
     un = str(p["unidade"] or "").strip().upper()
     if un in ("UN", "KG", "G", "L", "ML"):
         det["unit"] = un
@@ -2273,6 +2277,8 @@ FILTROS = {
 # preço diferente do esperado em alguma loja (Anota Aí = preço da loja; apps = preço ÷ divisor)
 _DA_LOJA = ("p.grupo NOT LIKE 'Só no %' AND (p.preco IS NOT NULL OR p.estoque IS NOT NULL)")
 # "falta no iFood" = produto da loja que não está à venda lá (fora, em análise ou recusado)
+FILTROS["sem_descricao"] = "COALESCE(TRIM(p.descricao),'') = ''"
+
 for _c, _n in (("anota", "falta_anota"), ("ifood", "falta_ifood"), ("99food", "falta_99food")):
     FILTROS[_n] = (f"{_DA_LOJA} AND NOT EXISTS (SELECT 1 FROM canais c "
                    f"WHERE c.produto_id=p.id AND c.canal='{_c}' AND c.vendendo=1)")
@@ -2446,6 +2452,11 @@ def alterar(con, pid, dados):
             if v is not None and not 0 <= v <= 100000:   # também recusa NaN e infinito
                 raise ValueError("Valor fora do normal.")
             mudar[campo] = v
+    if "descricao" in dados:
+        d = " ".join(str(dados["descricao"] or "").split())
+        if len(d) > 8000:
+            raise ValueError("A descrição passou de 8.000 letras; encurte um pouco.")
+        mudar["descricao"] = d
     if "ean" in dados:
         ean = "".join(c for c in str(dados["ean"] or "") if c.isdigit())
         if ean and not 6 <= len(ean) <= 14:
@@ -4732,7 +4743,7 @@ def exportar_csv(con, q, filtro, grupo):
            "estoque_oficial", "estoque_estimado", "conferido_em"]
     for c in CANAIS:
         cab += [c, "preco_" + c, "nome_em_" + c]
-    cab += ["situacao", "obs"]
+    cab += ["situacao", "descricao", "obs"]
     w.writerow(cab)
     linhas = con.execute(f"SELECT p.* FROM produtos p WHERE {where} "
                          "ORDER BY p.nome COLLATE NOCASE", args).fetchall()
@@ -4752,7 +4763,7 @@ def exportar_csv(con, q, filtro, grupo):
             precos = [x["preco"] for x in deste if x["preco"] is not None]
             linha.append(f"{precos[0]:.2f}".replace(".", ",") if precos else "")
             linha.append("; ".join(x["nome"] for x in deste if x["nome"]))
-        linha += [l["situacao"] or "", l["obs"] or ""]
+        linha += [l["situacao"] or "", l["descricao"] or "", l["obs"] or ""]
         w.writerow(linha)
     return "﻿" + saida.getvalue()
 
