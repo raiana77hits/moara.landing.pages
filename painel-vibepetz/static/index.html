@@ -156,6 +156,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 .campo input{display:block;width:100%;margin-top:4px;padding:12px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:16px;background:var(--surface);color:var(--ink)}
 .ok-msg{background:var(--ok-bg);color:var(--ok);border-radius:8px;padding:10px 12px;margin-top:8px}
 .erro-msg{background:var(--bad-bg);color:var(--bad);border-radius:8px;padding:10px 12px;margin-top:8px}
+.aviso-msg{background:var(--suave,#E6ECFB);color:var(--escuro,#152E86);border-radius:8px;padding:10px 12px;margin-top:8px}
 .bk{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .bk:last-child{border-bottom:0}
 .tela-inicio{display:none}
@@ -588,7 +589,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "20";
+const VERSAO = "21";
 const $ = s => document.querySelector(s);
 // divisor de preco dos apps: vem de marca.json pela rota /api/marca
 const CANAIS_NOMES = {anota:"Anota Aí", nuvemshop:"Site (Nuvemshop)", ifood:"iFood", "99food":"99Food"};
@@ -1186,7 +1187,7 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "10.1";
+const BUILD = "11.0";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
@@ -1716,6 +1717,7 @@ async function abrirIfoodApi(){
       <label class="op"><input type="radio" name="if-dest" value="teste" checked><span><b>Loja de teste</b></span></label>
       <label class="op"><input type="radio" name="if-dest" value="real"><span><b style="color:var(--bad)">Loja REAL</b> (clientes de verdade veem)<br><small>O <b>primeiro envio é de 1 produto só</b>, para você conferir no iFood. Depois, até 100 por vez. A carga completa (reset) nunca é feita na loja real. Precisa do ID, segredo e loja reais acima (ID ${ok(e.real.id)} · segredo ${ok(e.real.segredo)} · loja ${ok(e.real.loja)}).</small></span></label>
       <label class="op"><input type="radio" name="if-modo" value="atualizar" checked><span><b>Atualizar produto</b> (preço, estoque e ativo)<br><small>Para produto que <b>já está no iFood</b>. Manda o preço (${USA_CAIXA ? "Gestor Z" : "preço da loja"} ÷ ${DIV_APPS}) e, se o produto foi contado, o estoque e o ativo juntos: estoque maior que zero = ativo; zero = inativo. <b>Sem contagem, muda só o preço.</b> Não mexe em categoria, foto nem descrição. Use o botão "💲 Atualizar preço e estoque do iFood".</small></span></label>
+      <label class="op"><input type="radio" name="if-modo" value="apresentacao"><span><b>Melhorar a apresentação</b> (nome, descrição e foto)<br><small>Para produto que <b>já está no iFood</b>. Manda o <b>nome padronizado, a descrição e a foto hospedada</b>. O <b>preço, o estoque e o ativo são copiados do próprio catálogo do iFood</b>, então o que está publicado hoje <b>não muda</b>. Só entram produtos que já têm descrição no painel e foto na internet.</small></span></label>
       <label class="op"><input type="radio" name="if-modo" value="post"><span><b>Enviar o produto completo</b> (cadastrar produto novo)<br><small>Manda todos os dados (nome, preço, estoque, categoria). Pode trocar a categoria de produto que já existe lá. Não apaga nada.</small></span></label>
       <label class="op"><input type="radio" name="if-modo" value="reset"><span><b>Carga completa</b> (só na loja de teste) <b style="color:var(--warn,#b54708)">cuidado</b><br><small>Substitui o catálogo inteiro da loja de TESTE pelos produtos marcados. Nunca na loja real.</small></span></label>
       <label class="campo">Preço promocional (opcional, para todos os marcados)<input id="if-promo" inputmode="decimal" placeholder="ex.: 9,90 (precisa ser menor que o preço)"></label>
@@ -1864,8 +1866,15 @@ async function abrirIfoodApi(){
     }catch(err){ $("#if-env-res").innerHTML = `<div class="erro-msg">${esc(err.message)}</div>`; }
   };
   const amb = () => document.querySelector("input[name=if-amb]:checked").value;
+  // Trocar de "teste" para "real" (ou o contrario) limpa os campos: antes eles ficavam com a chave
+  // da outra loja e o iFood recusava com "Invalid UUID string".
+  document.querySelectorAll("input[name=if-amb]").forEach(r => r.addEventListener("change", () => {
+    ["#if-id", "#if-sec", "#if-loja"].forEach(s => { const c = $(s); if (c) c.value = ""; });
+    $("#if-res").innerHTML = `<div class="aviso-msg">Campos limpos. Cole as chaves da <b>loja ${amb() === "real" ? "REAL" : "de teste"}</b>.` +
+      ` Se elas já estiverem salvas, deixe em branco e clique em <b>Só testar</b>.</div>`;
+  }));
   const mostrar = (r) => { $("#if-res").innerHTML = r.erro ? `<div class="erro-msg">${esc(r.erro)}</div>` :
-    `<div class="ok-msg"><b>Conexão com o iFood ok</b> (${esc(r.ambiente)}).${(r.lojas||[]).length ? "<br>Lojas que a chave enxerga: " + r.lojas.map(l => esc(l.nome) + " (…" + esc(l.id_fim) + ")").join("; ") : ""}${r.aviso_lojas ? "<br>" + esc(r.aviso_lojas) : ""}${r.loja_configurada_aparece === false ? "<br><b>Atenção:</b> o ID da loja salvo não está entre as lojas que essa chave enxerga." : ""}</div>`; };
+    `<div class="ok-msg"><b>Conexão com o iFood ok</b> (${esc(r.ambiente)}).${(r.lojas||[]).length ? "<br>Lojas que a chave enxerga: " + r.lojas.map(l => esc(l.nome) + " (…" + esc(l.id_fim) + ")").join("; ") : ""}${r.aviso_lojas ? "<br><small>" + esc(r.aviso_lojas) + " Isso é normal: listar lojas usa o módulo <b>Merchant</b>, que o aplicativo não precisa ter. O envio de produtos usa o módulo <b>Item</b>.</small>" : ""}${r.loja_configurada_aparece === false ? "<br><b>Atenção:</b> o ID da loja salvo não está entre as lojas que essa chave enxerga." : ""}</div>`; };
   const chamar = async (url, corpo) => { $("#if-res").textContent = "Conferindo com o iFood…";
     try{ mostrar(await api(url, {method:"POST", body:JSON.stringify(corpo)})); }catch(err){ mostrar({erro: err.message}); } };
   $("#if-salvar").onclick = () => chamar("/api/ifood-api/conectar", {ambiente: amb(), client_id: $("#if-id").value, client_secret: $("#if-sec").value, merchant_id: $("#if-loja").value});

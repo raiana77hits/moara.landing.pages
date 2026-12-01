@@ -198,7 +198,7 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "20"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "21"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
 CANAIS_NOMES = {"anota": "Anota Aí", "nuvemshop": "Site (Nuvemshop)", "ifood": "iFood", "99food": "99Food"}
@@ -1479,8 +1479,18 @@ def _ifood_parcial(corpo, promo=None):
     return p
 
 
+def _cat_ifood_cache(con):
+    """Catálogo do iFood lido uma vez por chamada (evita reler a cada produto)."""
+    cat = catalogo_ifood(con)
+    codigos = collections.defaultdict(list)
+    for c in con.execute("SELECT produto_id, id_externo FROM canais WHERE canal='ifood'"):
+        if str(c["id_externo"] or "").strip():
+            codigos[c["produto_id"]].append(c["id_externo"])
+    return {"cat": cat, "codigos": codigos}
+
+
 def previa_ifood_item(con, ids, divisor=DIVISOR_APPS, modo="post", promo=None, limite=None):
-    modo = modo if modo in ("post", "patch", "reset", "desativar", "preco", "atualizar") else "post"
+    modo = modo if modo in ("post", "patch", "reset", "desativar", "preco", "atualizar", "apresentacao") else "post"
     ids = list(dict.fromkeys(int(i) for i in ids))
     limite = limite or LIMITE_IFOOD_REAL
     if len(ids) > limite:      # antes o painel cortava a lista em 20 sem avisar
@@ -1508,6 +1518,35 @@ def previa_ifood_item(con, ids, divisor=DIVISOR_APPS, modo="post", promo=None, l
             if "prices" not in corpo and "inventory" not in corpo:
                 avisos.append("sem preço e sem contagem: nada para atualizar")
                 desativar_bloqueia = True
+        if modo == "apresentacao":
+            # Melhora a APRESENTACAO do produto no iFood: nome, descricao e foto.
+            # Preco, estoque e ativo sao copiados do CATALOGO DO IFOOD, nao do painel:
+            # assim o que ja esta publicado fica exatamente como esta.
+            fora = _cat_ifood_cache(con)
+            item, _como = achar_no_ifood(fora["cat"], p, fora["codigos"].get(p["id"], ()))
+            det = corpo.get("details") or {}
+            novo = {"barcode": corpo["barcode"], "name": corpo["name"]}
+            if det.get("description"):
+                novo["details"] = {"description": det["description"]}
+            if det.get("imageUrl"):
+                novo.setdefault("details", {})["imageUrl"] = det["imageUrl"]
+            if not det.get("imageUrl"):
+                avisos.append("sem foto hospedada: use Fotos na internet (Cloudinary) antes")
+                desativar_bloqueia = True
+            if not (p["descricao"] or "").strip():
+                avisos.append("sem descrição no painel: escreva a descrição antes")
+                desativar_bloqueia = True
+            if not item:
+                avisos.append("não está no catálogo do iFood que o painel leu: este modo só atualiza quem já existe lá")
+                desativar_bloqueia = True
+            else:
+                if item["preco"] is not None:
+                    novo["prices"] = {"price": round(float(item["preco"]), 2)}
+                if item["qtd"] is not None:
+                    novo["inventory"] = {"stock": int(float(item["qtd"]))}
+                if item["em_venda"] is not None:
+                    novo["active"] = bool(item["em_venda"])
+            corpo = novo
         if modo == "preco":                 # muda só o preço: não mexe em estoque nem em ativo
             corpo = {"barcode": corpo["barcode"], "name": corpo["name"], **({"prices": corpo["prices"]} if "prices" in corpo else {})}
             if "prices" not in corpo:
@@ -1540,7 +1579,8 @@ def previa_ifood_item(con, ids, divisor=DIVISOR_APPS, modo="post", promo=None, l
            "reset": "POST /item/v1.0/ingestion/{loja}?reset=true  (CARGA COMPLETA: substitui o catálogo da loja de teste)",
            "desativar": "POST /item/v1.0/ingestion/{loja}?reset=false  (DESATIVAR: estoque 0 e produto inativo)",
            "preco": "PATCH /item/v1.0/ingestion/{loja}  (SÓ O PREÇO)",
-           "atualizar": "POST (com contagem: preço, estoque e ativo) e PATCH (sem contagem: só preço)  /item/v1.0/ingestion/{loja}"}[modo]
+           "atualizar": "POST (com contagem: preço, estoque e ativo) e PATCH (sem contagem: só preço)  /item/v1.0/ingestion/{loja}",
+           "apresentacao": "POST /item/v1.0/ingestion/{loja}?reset=false  (nome, descrição e foto; preço, estoque e ativo copiados do iFood)"}[modo]
     return {"endereco": end, "modo": modo, "itens": itens, "enviaveis": sum(1 for i in itens if not i["bloqueia"])}
 
 
@@ -1554,6 +1594,12 @@ def _ifood_loja_teste():
     raise ValueError("Informe o ID da loja de teste na tela de conexão do iFood.")
 
 
+# Trava de segurança para TESTE: com PAINEL_SEM_ENVIO=1 nenhum envio à loja real sai do painel,
+# mesmo que as credenciais existam e mesmo que alguém passe confirmo_real=True.
+# Existe porque num teste automatizado a função real foi chamada por engano e publicou
+# produtos na loja errada: credenciais em variável de ambiente furaram a checagem de "faltam chaves".
+SEM_ENVIO = os.environ.get("PAINEL_SEM_ENVIO", "").strip() in ("1", "sim", "true", "SIM", "TRUE")
+
 LIMITE_IFOOD_REAL_PRIMEIRO = 1      # o primeiro envio à loja real é de UM produto só
 LIMITE_IFOOD_REAL = 100             # depois disso, no máximo 100 por envio
 
@@ -1566,7 +1612,11 @@ def enviar_ifood_item(con, ids, ambiente="teste", quem="painel", modo="post", pr
     post = cria/atualiza (reset=false) | patch = só preço, promoção e estoque | reset = carga completa (só teste)."""
     if ambiente not in ("teste", "real"):
         raise ValueError("Ambiente desconhecido.")
-    modo = modo if modo in ("post", "patch", "reset", "desativar", "preco", "atualizar") else "post"
+    modo = modo if modo in ("post", "patch", "reset", "desativar", "preco", "atualizar", "apresentacao") else "post"
+    if SEM_ENVIO:
+        raise ValueError("PAINEL_SEM_ENVIO está ligado: nenhum envio sai do painel, nem para a loja de "
+                         "teste. Esta trava existe para que um teste automatizado nunca publique em loja "
+                         "nenhuma. Para enviar de verdade, rode o painel sem essa variável.")
     real = ambiente == "real"
     if real:
         if modo == "reset":
@@ -1577,7 +1627,10 @@ def enviar_ifood_item(con, ids, ambiente="teste", quem="painel", modo="post", pr
         if not (cfg_real["client_id"] and cfg_real["client_secret"] and cfg_real["merchant_id"]):
             raise ValueError("Faltam o ID, o segredo e o ID da loja REAL na tela de conexão do iFood (marque 'Loja real').")
         primeiro = not con.execute("SELECT 1 FROM meta WHERE chave='ifood_real_primeiro_ok'").fetchone()
-        limite = LIMITE_IFOOD_REAL_PRIMEIRO if primeiro else LIMITE_IFOOD_REAL
+        # A trava de 1 produto no primeiro envio existe porque POST mexe em preço, estoque e ativo.
+        # O modo "apresentacao" copia preço, estoque e ativo do próprio catálogo do iFood: nada do que
+        # está publicado muda. Por isso ele vai em lote desde o começo, continuando a exigir ENVIAR.
+        limite = LIMITE_IFOOD_REAL if (modo == "apresentacao" or not primeiro) else LIMITE_IFOOD_REAL_PRIMEIRO
         if len(set(ids)) > limite:
             raise ValueError(f"Marque no máximo {limite} produto(s) por envio à loja real"
                              + (" (o primeiro envio é de 1 produto só, para conferir no iFood antes de enviar mais)." if primeiro else "."))

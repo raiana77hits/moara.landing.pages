@@ -173,6 +173,30 @@ Travas de segurança:
 - **Hospedar a foto não manda nada ao iFood.** São dois passos separados: primeiro a foto ganha
   um endereço na internet, depois você decide enviá-la ao iFood pela tela do iFood.
 
+## Melhorar a apresentação no iFood (nome, descrição e foto)
+
+Na tela **Ferramentas > 🍔 iFood (API)**, parte 2, existe a opção **"Melhorar a apresentação"**.
+
+Ela serve para produto que **já está no iFood** e manda só três coisas: o **nome padronizado**, a
+**descrição** e a **foto hospedada** no Cloudinary.
+
+O preço, o estoque e o "está à venda" **não vêm do painel**: são copiados do próprio catálogo do iFood
+que o painel leu. Ou seja, **o que está publicado hoje continua igual**. É a diferença para a opção
+"Enviar o produto completo", que manda os valores do painel.
+
+Um produto só entra nesse envio se tiver **descrição escrita no painel** e **foto na internet**. Sem
+um dos dois, o painel recusa e diz qual falta.
+
+Como esse modo não mexe em preço nem em estoque, ele **não tem a trava de 1 produto no primeiro
+envio** — vai em lote desde o começo. Continua exigindo digitar **ENVIAR**.
+
+### Trava para testes: PAINEL_SEM_ENVIO
+
+Se a variável `PAINEL_SEM_ENVIO=1` estiver ligada, **nenhum envio sai do painel**, nem para a loja de
+teste. Serve para quem está mexendo no programa não publicar numa loja de verdade por acidente.
+
+No uso normal, no computador da loja, essa variável não existe e tudo funciona.
+
 ## Preço nos aplicativos e exceções autorizadas
 
 O preço que vai para o iFood e para a 99Food é o **preço da loja dividido pelo divisor do
