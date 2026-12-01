@@ -169,7 +169,7 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "14"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "15"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
 CANAIS_NOMES = {"anota": "Anota Aí", "nuvemshop": "Site (Nuvemshop)", "ifood": "iFood", "99food": "99Food"}
@@ -4727,21 +4727,33 @@ def exportar_csv(con, q, filtro, grupo):
     where, args = _where(q, filtro, grupo)
     saida = io.StringIO()
     w = csv.writer(saida, delimiter=";")
-    w.writerow(["sku", "codigo_gestorz", "codigo_de_barras", "produto", "grupo", "categoria_site", "preco",
-                "estoque_oficial", "estoque_estimado", "conferido_em", "nuvemshop", "ifood", "99food", "situacao", "obs"])
+    # as colunas das lojas saem conforme o marca.json: cada loja ligada vira situação, preço e nome de lá
+    cab = ["sku", "codigo_gestorz", "codigo_de_barras", "produto", "grupo", "categoria_site", "preco",
+           "estoque_oficial", "estoque_estimado", "conferido_em"]
+    for c in CANAIS:
+        cab += [c, "preco_" + c, "nome_em_" + c]
+    cab += ["situacao", "obs"]
+    w.writerow(cab)
     linhas = con.execute(f"SELECT p.* FROM produtos p WHERE {where} "
                          "ORDER BY p.nome COLLATE NOCASE", args).fetchall()
     canais = _canais_de(con, [l["id"] for l in linhas]) if len(linhas) < 900 else None
     for l in linhas:
         cs = canais[l["id"]] if canais is not None else _canais_de(con, [l["id"]])[l["id"]]
-        por = {c: "; ".join(f"{x['status']} ({x['estoque']})" if x["estoque"] else x["status"]
-                            for x in cs if x["canal"] == c) for c in CANAIS}
-        w.writerow([l["sku"] or "", l["gz_codigo"] or "", l["ean"] or "", l["nome"],
-                    l["grupo"] or "", l["categoria_nome"] or "", "" if l["preco"] is None else f"{l['preco']:.2f}".replace(".", ","),
-                    "" if l["estoque"] is None else l["estoque"],
-                    "" if l["estimado"] is None else f"{l['estimado']:g}".replace(".", ","),
-                    l["conferido_em"] or "",
-                    por["nuvemshop"], por["ifood"], por["99food"], l["situacao"] or "", l["obs"] or ""])
+        linha = [l["sku"] or "", l["gz_codigo"] or "", l["ean"] or "", l["nome"],
+                 l["grupo"] or "", l["categoria_nome"] or "",
+                 "" if l["preco"] is None else f"{l['preco']:.2f}".replace(".", ","),
+                 "" if l["estoque"] is None else l["estoque"],
+                 "" if l["estimado"] is None else f"{l['estimado']:g}".replace(".", ","),
+                 l["conferido_em"] or ""]
+        for c in CANAIS:
+            deste = [x for x in cs if x["canal"] == c]
+            linha.append("; ".join(f"{x['status']} ({x['estoque']})" if x["estoque"] else (x["status"] or "")
+                                   for x in deste))
+            precos = [x["preco"] for x in deste if x["preco"] is not None]
+            linha.append(f"{precos[0]:.2f}".replace(".", ",") if precos else "")
+            linha.append("; ".join(x["nome"] for x in deste if x["nome"]))
+        linha += [l["situacao"] or "", l["obs"] or ""]
+        w.writerow(linha)
     return "﻿" + saida.getvalue()
 
 
