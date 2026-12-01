@@ -145,6 +145,22 @@ Para resolver cada um, escolha um caminho:
 - **O produto não tem código de barras mesmo** (granel, rodo, vassoura): deixe o código vazio na
   planilha e cadastre esse item à mão no portal do iFood, pela biblioteca deles.
 
+## Preço nos aplicativos e exceções autorizadas
+
+O preço que vai para o iFood e para a 99Food é o **preço da loja dividido pelo divisor do
+`marca.json`** (0,7). O Anota Aí usa o preço da loja, sem divisão.
+
+O arredondamento vem do `marca.json`:
+
+| `arredondar_preco` | 20,00 ÷ 0,7 vira |
+| --- | --- |
+| `normal` | 28,57 (arredondamento convencional, duas casas) |
+| `cima` | 28,58 (sempre sobe para o centavo seguinte) |
+
+**Exceção autorizada por produto:** na ficha do produto dá para gravar um preço fixo para os
+apps, que passa por cima da regra. O painel **exige um motivo escrito** — sem motivo, recusa. A
+exceção aparece como aviso na tela de envio do iFood, para ninguém mandar sem perceber.
+
 ## Descrição do produto (é ela que vai para o iFood)
 
 Cada produto tem agora um campo **Descrição**. É esse texto que o painel manda no campo

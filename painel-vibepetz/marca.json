@@ -4,7 +4,7 @@
   "titulo": "Painel de Estoque",
   "porta": 8766,
   "divisor_apps": 0.7,
-  "arredondar_preco": "cima",
+  "arredondar_preco": "normal",
   "canais": [
     "anota",
     "ifood",

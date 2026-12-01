@@ -157,6 +157,21 @@ TOLERANCIA_PRECO = 0.05      # diferença de preço que não conta como divergê
 ARREDONDAR = MARCA["arredondar_preco"]
 
 
+def preco_do_produto_no_app(p, divisor=None):
+    """Preço do produto nos apps. Regra: preço da loja ÷ divisor, do marca.json.
+    Se o produto tem exceção autorizada (preco_app_fixo), ela manda — e o motivo fica registrado."""
+    try:
+        fixo = p["preco_app_fixo"]
+    except (KeyError, IndexError):
+        fixo = None
+    if fixo is not None and float(fixo) > 0:
+        return round(float(fixo), 2), (p["preco_app_motivo"] or "exceção autorizada")
+    base = preco_efetivo(p)
+    if not base or base <= 0:
+        return None, ""
+    return preco_app(base, divisor), ""
+
+
 def preco_app(preco, divisor=None):
     """Preço do produto nos apps = preço do painel ÷ divisor.
 
@@ -169,7 +184,7 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "16"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "17"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
 CANAIS_NOMES = {"anota": "Anota Aí", "nuvemshop": "Site (Nuvemshop)", "ifood": "iFood", "99food": "99Food"}
@@ -371,7 +386,8 @@ def conectar():
         con.commit()
     for col, tipo in (("estimado", "REAL"), ("est_aviso", "TEXT"), ("categoria_id", "TEXT"),
                       ("categoria_nome", "TEXT"), ("ifood_depto", "TEXT"), ("ifood_cat", "TEXT"),
-                      ("foto_drive", "TEXT"), ("criado_em", "TEXT"), ("descricao", "TEXT")):
+                      ("foto_drive", "TEXT"), ("criado_em", "TEXT"), ("descricao", "TEXT"),
+                      ("preco_app_fixo", "REAL"), ("preco_app_motivo", "TEXT")):
         if col not in colunas:
             con.execute(f"ALTER TABLE produtos ADD COLUMN {col} {tipo}")
         con.commit()
@@ -1103,9 +1119,11 @@ def ifood_item_corpo(p, divisor=DIVISOR_APPS):
         base = est if est is not None else cont
     qtd = None if base is None else max(0, int(math.floor(base)))
     corpo["active"] = True if qtd is None else qtd > 0
-    pe = preco_efetivo(p)
-    if pe and pe > 0:
-        corpo["prices"] = {"price": preco_app(pe, divisor)}
+    valor, motivo = preco_do_produto_no_app(p, divisor)
+    if valor:
+        corpo["prices"] = {"price": valor}
+        if motivo:
+            avisos.append("preço de exceção: " + motivo)
     else:
         avisos.append("sem preço")
     det = {}
@@ -2452,6 +2470,23 @@ def alterar(con, pid, dados):
             if v is not None and not 0 <= v <= 100000:   # também recusa NaN e infinito
                 raise ValueError("Valor fora do normal.")
             mudar[campo] = v
+    if "preco_app_fixo" in dados:
+        t = str(dados.get("preco_app_fixo") or "").strip()
+        if not t:
+            mudar["preco_app_fixo"] = None
+            mudar["preco_app_motivo"] = None
+        else:
+            try:
+                f = float(t.replace(".", "").replace(",", "."))
+            except ValueError:
+                raise ValueError("O preço de exceção precisa ser um número.") from None
+            if not 0 < f < 100000:
+                raise ValueError("Preço de exceção fora do razoável.")
+            motivo = " ".join(str(dados.get("preco_app_motivo") or "").split())[:200]
+            if not motivo:
+                raise ValueError("Toda exceção de preço precisa de um motivo escrito.")
+            mudar["preco_app_fixo"] = round(f, 2)
+            mudar["preco_app_motivo"] = motivo
     if "descricao" in dados:
         d = " ".join(str(dados["descricao"] or "").split())
         if len(d) > 8000:
