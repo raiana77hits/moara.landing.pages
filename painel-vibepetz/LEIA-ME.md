@@ -196,7 +196,9 @@ Os botões de "Escolher sem digitar" montam listas por regra (contados hoje, pre
 Quando você quer enviar **exatamente** os produtos que conferiu, e nem um a mais, use
 **📋 Colar uma lista de códigos de barras**, logo abaixo desses botões.
 
-Cole os códigos separados por espaço, vírgula ou um por linha e clique em **Usar esta lista**. O painel
+Você pode **colar** os códigos (separados por espaço, vírgula ou um por linha) ou clicar em
+**📄 Escolher arquivo** e anexar um `.txt` ou `.csv` — o painel lê os códigos do arquivo e preenche
+o campo sozinho. Depois clique em **Usar esta lista**. O painel
 marca só esses. É o jeito seguro de enviar um lote aprovado, sem depender de um filtro que possa
 pegar produto a mais.
 

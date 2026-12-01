@@ -589,7 +589,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "22";
+const VERSAO = "23";
 const $ = s => document.querySelector(s);
 // divisor de preco dos apps: vem de marca.json pela rota /api/marca
 const CANAIS_NOMES = {anota:"Anota Aí", nuvemshop:"Site (Nuvemshop)", ifood:"iFood", "99food":"99Food"};
@@ -1187,7 +1187,7 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "11.1";
+const BUILD = "11.2";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
@@ -1726,7 +1726,12 @@ async function abrirIfoodApi(){
         <summary style="cursor:pointer;font-weight:700">📋 Colar uma lista de códigos de barras</summary>
         <p style="font-size:13px;margin:6px 0">Para enviar <b>só o que você conferiu</b>. Cole os códigos separados por espaço, vírgula ou um por linha. O painel marca exatamente esses, nem um a mais.</p>
         <textarea id="if-codigos" rows="4" style="width:100%;font:inherit;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)" placeholder="7898104093645&#10;7908169036096&#10;..."></textarea>
-        <button type="button" id="if-usar-codigos" class="pri" style="margin-top:6px">Usar esta lista</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
+          <button type="button" id="if-usar-codigos" class="pri">Usar esta lista</button>
+          <label class="pri" style="cursor:pointer;padding:12px;border-radius:8px;display:inline-block">📄 Escolher arquivo (.txt ou .csv)
+            <input type="file" id="if-arq-codigos" accept=".txt,.csv,text/plain,text/csv" style="display:none"></label>
+        </div>
+        <div id="if-arq-nome" style="font-size:13px;color:var(--muted);margin-top:4px"></div>
       </details>
       <div id="if-comp"></div>
       <input class="busca-lista" id="if-q" type="search" placeholder="Ou busque pelo nome ou código de barras" aria-label="Buscar produto">
@@ -1815,6 +1820,24 @@ async function abrirIfoodApi(){
       a.download = "ifood_" + ultimaLista.lista.replace(/[^a-z0-9]+/gi, "_") + ".csv"; a.click();
     }
   };
+  const arq = $("#if-arq-codigos");
+  if(arq) arq.addEventListener("change", () => {
+    const f = arq.files && arq.files[0];
+    if(!f) return;
+    const leitor = new FileReader();
+    leitor.onload = () => {
+      const achados = String(leitor.result || "").match(/\d{6,14}/g) || [];
+      if(!achados.length){
+        $("#if-arq-nome").innerHTML = `<span style="color:var(--bad)">Não achei código de barras nenhum em ${esc(f.name)}.</span>`;
+        return;
+      }
+      const unicos = [...new Set(achados)];
+      $("#if-codigos").value = unicos.join("\n");
+      $("#if-arq-nome").textContent = `${f.name}: ${unicos.length} código(s) lidos. Agora clique em "Usar esta lista".`;
+    };
+    leitor.onerror = () => { $("#if-arq-nome").innerHTML = `<span style="color:var(--bad)">Não consegui ler o arquivo.</span>`; };
+    leitor.readAsText(f);
+  });
   $("#if-lista").addEventListener("change", contaMarcados);
   $("#if-ver").onclick = async () => {
     if(!marcados.size){ alert("Marque ao menos um produto."); return; }
