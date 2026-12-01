@@ -434,6 +434,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
         <a class="btn-lista" id="b-exp2" href="#"><span class="ic">📄</span>Baixar lista (CSV)</a>
         <button class="btn-lista" id="b-fotos-pc"><span class="ic">📁</span>Subir fotos do computador</button>
         <a class="btn-lista" id="b-zip" href="/api/fotos.zip"><span class="ic">🖼️</span><span id="t-zip">Baixar fotos tiradas</span></a>
+        <button class="btn-lista" id="b-cloud"><span class="ic">☁️</span>Fotos na internet (Cloudinary)</button>
         <button class="btn-lista" id="b-lix"><span class="ic">🗑️</span>Lixeira: produtos apagados</button>
       </div>
       <p class="rodape" id="rodape"></p>
@@ -480,6 +481,11 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
   <div class="topo"><h3>Cruzamento de dados: preços</h3><button id="cz-x">Fechar</button></div>
   <div class="corpo imp" id="cz-corpo"></div>
 </dialog>
+<dialog id="dcloud">
+  <div class="topo"><h3>Fotos na internet (Cloudinary)</h3><button id="cl-x">Fechar</button></div>
+  <div class="corpo imp" id="cl-corpo"></div>
+</dialog>
+
 <dialog id="dlix">
   <div class="topo"><h3>Lixeira: produtos apagados</h3><button id="lx-x">Fechar</button></div>
   <div class="corpo" id="lx-corpo"></div>
@@ -580,7 +586,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "17";
+const VERSAO = "18";
 const $ = s => document.querySelector(s);
 // divisor de preco dos apps: vem de marca.json pela rota /api/marca
 const CANAIS_NOMES = {anota:"Anota Aí", nuvemshop:"Site (Nuvemshop)", ifood:"iFood", "99food":"99Food"};
@@ -926,6 +932,85 @@ async function abrir(id){
     }catch(e){ $("#ap-msg").className = "erro-msg"; $("#ap-msg").textContent = e.message; }
   };
   if(!$("#dlg").open) $("#dlg").showModal();
+}
+
+/* ------------------------------------------------ Cloudinary: hospedar as fotos */
+const cl = {sel:new Set()};
+$("#b-cloud").onclick = () => abrirCloud();
+$("#cl-x").onclick = () => $("#dcloud").close();
+
+async function abrirCloud(){
+  if(!$("#dcloud").open) $("#dcloud").showModal();
+  const c = $("#cl-corpo"); c.innerHTML = "<p>Carregando…</p>";
+  let e, d;
+  try{ e = await api("/api/cloudinary/estado"); }catch(err){ c.innerHTML = `<div class="erro-msg">${esc(err.message)}</div>`; return; }
+  if(!e.configurado){
+    c.innerHTML = `<section><b>1. Conectar o Cloudinary</b>
+      <p>As chaves ficam <b>só neste computador</b>, no arquivo config.json. Não saem daqui e eu nunca as vejo.</p>
+      <p style="font-size:13px;color:var(--muted)">No Cloudinary, abra <b>Settings &gt; API Keys</b>. Copie o <b>Cloud name</b>, a <b>API Key</b> e o <b>API Secret</b>.</p>
+      <label class="campo" for="cl-nome">Cloud name</label><input id="cl-nome" autocomplete="off" placeholder="ex.: minhaempresa">
+      <label class="campo" for="cl-key">API Key</label><input id="cl-key" autocomplete="off" inputmode="numeric">
+      <label class="campo" for="cl-sec">API Secret</label><input id="cl-sec" type="password" autocomplete="new-password">
+      <label class="campo" for="cl-pasta">Pasta desta loja (separa os clientes)</label>
+      <input id="cl-pasta" autocomplete="off" value="${esc((window.MARCA&&window.MARCA.loja||"loja").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""))}">
+      <div style="margin-top:10px"><button class="pri" id="cl-conectar">Conectar e testar</button></div>
+      <div id="cl-msg" role="status" style="margin-top:8px"></div></section>`;
+    $("#cl-conectar").onclick = async ev => {
+      ev.target.disabled = true; $("#cl-msg").className = ""; $("#cl-msg").textContent = "Conferindo com o Cloudinary…";
+      try{
+        const r = await api("/api/cloudinary/conectar", {method:"POST", body: JSON.stringify({
+          cloud_name:$("#cl-nome").value, api_key:$("#cl-key").value,
+          api_secret:$("#cl-sec").value, pasta:$("#cl-pasta").value})});
+        $("#cl-msg").className = "ok-msg";
+        $("#cl-msg").textContent = `Conectado. Conta ${r.cloud_name}, plano ${r.plano}. As fotos desta loja vão para a pasta ${r.pasta}/produtos.`;
+        setTimeout(abrirCloud, 1500);
+      }catch(err){ ev.target.disabled = false; $("#cl-msg").className = "erro-msg"; $("#cl-msg").textContent = err.message; }
+    };
+    return;
+  }
+  try{ d = await api("/api/cloudinary/candidatos"); }catch(err){ c.innerHTML = `<div class="erro-msg">${esc(err.message)}</div>`; return; }
+  const primeiro = d.ja_hospedadas === 0, lim = primeiro ? d.limite_primeiro : d.limite_lote;
+  c.innerHTML = `<section><b>Conta conectada</b>
+      <p>Conta <b>${esc(e.cloud_name)}</b>. As fotos desta loja vão para <b>${esc(e.pasta)}/produtos</b>, separadas das dos outros clientes.</p>
+      <p style="font-size:13px;color:var(--muted)">${num(d.ja_hospedadas)} de ${num(d.total_com_foto)} fotos já estão na internet.</p></section>
+    <section><b>Escolher as fotos</b>
+      ${primeiro ? '<p class="erro-msg" style="background:var(--warn-bg);color:var(--warn)"><b>Primeiro envio:</b> no máximo 3 fotos, para você conferir o resultado antes de mandar o resto.</p>' : ""}
+      <p>Marque as fotos que quer colocar na internet. Isto <b>não envia nada ao iFood</b>: só hospeda a imagem e guarda o endereço no painel.</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">
+        <button type="button" id="cl-nenhum">Desmarcar tudo</button>
+        <span class="conta" id="cl-conta" style="align-self:center"></span></div>
+      <div class="rolagem" style="max-height:46vh"><table class="mini"><thead><tr><th></th><th>Foto</th><th>Produto</th><th>Na internet</th></tr></thead><tbody>${
+        d.itens.map(i => `<tr><td><input type="checkbox" class="cl-ck" data-i="${i.id}" ${i.hospedada ? "" : ""}></td>
+          <td><img src="${esc(i.foto)}" style="width:44px;height:44px;object-fit:cover;border-radius:6px" alt=""></td>
+          <td>${esc(i.nome)}<br><small style="color:var(--muted)">${esc(i.ean || "sem código")}</small></td>
+          <td>${i.hospedada ? '<span class="pill p-ok">sim</span>' : '<span class="pill p-idle">ainda não</span>'}</td></tr>`).join("")}</tbody></table></div>
+      <div style="margin-top:10px">
+        <label class="campo" for="cl-conf">Para enviar, digite <b>ENVIAR</b></label>
+        <input id="cl-conf" autocomplete="off" style="max-width:200px" placeholder="ENVIAR">
+        <div style="margin-top:8px"><button class="pri" id="cl-enviar">☁️ Colocar as fotos marcadas na internet</button></div>
+      </div>
+      <div id="cl-res" role="status" style="margin-top:10px"></div></section>`;
+  const atualiza = () => { $("#cl-conta").textContent = `${cl.sel.size} marcada(s) · limite de ${lim} por vez`; };
+  cl.sel.clear(); atualiza();
+  c.querySelectorAll(".cl-ck").forEach(k => k.onchange = () => {
+    if(k.checked){ if(cl.sel.size >= lim){ k.checked = false; alert(`No máximo ${lim} fotos por vez.`); return; } cl.sel.add(+k.dataset.i); }
+    else cl.sel.delete(+k.dataset.i);
+    atualiza();
+  });
+  $("#cl-nenhum").onclick = () => { c.querySelectorAll(".cl-ck").forEach(k => k.checked = false); cl.sel.clear(); atualiza(); };
+  $("#cl-enviar").onclick = async ev => {
+    if(!cl.sel.size){ alert("Marque pelo menos uma foto."); return; }
+    ev.target.disabled = true; $("#cl-res").className = ""; $("#cl-res").textContent = "Enviando…";
+    try{
+      const r = await api("/api/cloudinary/enviar", {method:"POST", body: JSON.stringify({
+        ids:[...cl.sel], confirmo:$("#cl-conf").value})});
+      $("#cl-res").innerHTML = `<div class="ok-msg">${num(r.enviadas)} foto(s) na internet. ${esc(r.aviso)}</div>` +
+        (r.erros.length ? `<div class="erro-msg">${r.erros.map(x => esc(x.erro)).join("<br>")}</div>` : "") +
+        (r.itens.length ? `<div class="rolagem" style="margin-top:8px"><table class="mini"><tbody>${
+          r.itens.map(i => `<tr><td>${esc(i.nome)}</td><td><a href="${esc(i.url)}" target="_blank" rel="noopener">ver a foto</a></td></tr>`).join("")}</tbody></table></div>` : "");
+      setTimeout(abrirCloud, 2500);
+    }catch(err){ ev.target.disabled = false; $("#cl-res").className = "erro-msg"; $("#cl-res").textContent = err.message; }
+  };
 }
 
 /* ------------------------------------------------ lixeira */

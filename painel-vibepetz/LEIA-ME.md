@@ -145,6 +145,30 @@ Para resolver cada um, escolha um caminho:
 - **O produto não tem código de barras mesmo** (granel, rodo, vassoura): deixe o código vazio na
   planilha e cadastre esse item à mão no portal do iFood, pela biblioteca deles.
 
+## Fotos na internet (Cloudinary)
+
+O iFood só aceita a foto do produto por um **endereço público na internet**. As fotos tiradas no
+painel ficam no seu computador, num endereço que só ele abre — por isso elas precisam ser
+hospedadas antes.
+
+**Ferramentas > ☁️ Fotos na internet (Cloudinary).**
+
+1. **Conectar**: cole o Cloud name, a API Key e o API Secret (estão em Settings > API Keys no
+   site do Cloudinary). As chaves ficam **só no seu computador**, no `config.json`, e o painel
+   testa a conexão antes de guardar.
+2. **Pasta da loja**: cada cliente tem a sua pasta dentro da mesma conta
+   (`vibe-pet/produtos`, `casa-de-embalagens/produtos`). As fotos de um cliente nunca se
+   misturam com as de outro.
+3. **Escolher e enviar**: marque as fotos, digite **ENVIAR** e confirme.
+
+Travas de segurança:
+
+- O **primeiro envio é de no máximo 3 fotos**, para você conferir o resultado antes do resto.
+  Depois disso o limite sobe para 50 por vez.
+- Sem digitar ENVIAR, não envia.
+- **Hospedar a foto não manda nada ao iFood.** São dois passos separados: primeiro a foto ganha
+  um endereço na internet, depois você decide enviá-la ao iFood pela tela do iFood.
+
 ## Preço nos aplicativos e exceções autorizadas
 
 O preço que vai para o iFood e para a 99Food é o **preço da loja dividido pelo divisor do

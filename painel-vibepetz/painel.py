@@ -184,7 +184,7 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "17"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "18"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
 CANAIS_NOMES = {"anota": "Anota Aí", "nuvemshop": "Site (Nuvemshop)", "ifood": "iFood", "99food": "99Food"}
@@ -1049,6 +1049,183 @@ def ifood_token(ambiente):
         raise ValueError(f"O iFood respondeu {codigo}: {msg[:150]}")
     _IFOOD_TOKEN[ambiente] = {"token": r["accessToken"], "ate": time.time() + int(r.get("expiresIn", 3600))}
     return r["accessToken"]
+
+
+# ------------------------------------------------------- Cloudinary (hospedagem das fotos)
+
+CLOUDINARY_API = "https://api.cloudinary.com/v1_1"
+MAX_FOTO_CLOUD = 10 * 1024 * 1024          # o plano gratuito aceita bem acima disso; 10 MB é folga nossa
+
+
+def cloudinary_config():
+    """Chaves do Cloudinary, guardadas no config.json deste computador. Nunca saem daqui."""
+    cfg = _ler_config_bruto()
+    return {"cloud_name": (cfg.get("cloudinary_cloud_name") or os.environ.get("CLOUDINARY_CLOUD_NAME", "")).strip(),
+            "api_key": (cfg.get("cloudinary_api_key") or os.environ.get("CLOUDINARY_API_KEY", "")).strip(),
+            "api_secret": (cfg.get("cloudinary_api_secret") or os.environ.get("CLOUDINARY_API_SECRET", "")).strip(),
+            "pasta": (cfg.get("cloudinary_pasta") or _slug(LOJA)).strip()}
+
+
+def _slug(t):
+    t = _sem_acento(str(t or "")).lower()
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-") or "loja"
+
+
+def estado_cloudinary():
+    c = cloudinary_config()
+    return {"configurado": bool(c["cloud_name"] and c["api_key"] and c["api_secret"]),
+            "cloud_name": c["cloud_name"], "pasta": c["pasta"],
+            "tem_chave": bool(c["api_key"]), "tem_segredo": bool(c["api_secret"])}
+
+
+def conectar_cloudinary(d):
+    """Guarda as chaves e confere com o Cloudinary (só leitura: lista o uso da conta)."""
+    dados = _ler_config_bruto()
+    for campo in ("cloud_name", "api_key", "api_secret", "pasta"):
+        v = str(d.get(campo) or "").strip()
+        if v:
+            dados["cloudinary_" + campo] = v
+    if not dados.get("cloudinary_pasta"):
+        dados["cloudinary_pasta"] = _slug(LOJA)
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False, indent=2)
+    c = cloudinary_config()
+    if not (c["cloud_name"] and c["api_key"] and c["api_secret"]):
+        raise ValueError("Faltam o cloud name, a chave e o segredo.")
+    cod, r = _cloudinary_http("GET", f"/{c['cloud_name']}/usage", c)
+    if cod != 200:
+        raise ValueError("O Cloudinary não aceitou essas chaves (código %s). Confira o cloud name, "
+                         "a API key e o API secret na tela Settings > API Keys." % cod)
+    plano = (r or {}).get("plan", "?")
+    creditos = ((r or {}).get("credits") or {})
+    return {"ok": True, "cloud_name": c["cloud_name"], "pasta": c["pasta"], "plano": plano,
+            "creditos_usados": creditos.get("usage"), "creditos_limite": creditos.get("limit")}
+
+
+def _cloudinary_http(metodo, caminho, cfg, corpo=None, cabecalhos=None):
+    url = CLOUDINARY_API + caminho
+    cab = {"Accept": "application/json", "User-Agent": "Painel de Estoque"}
+    cab.update(cabecalhos or {})
+    autor = base64.b64encode(f"{cfg['api_key']}:{cfg['api_secret']}".encode()).decode()
+    cab["Authorization"] = "Basic " + autor
+    req = urllib.request.Request(url, data=corpo, headers=cab, method=metodo)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status, json.loads(r.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read().decode("utf-8") or "{}")
+        except Exception:  # noqa: BLE001 - resposta sem JSON
+            return e.code, {}
+    except Exception as e:  # noqa: BLE001 - rede fora do ar
+        raise ValueError("Não consegui falar com o Cloudinary: %s" % e) from None
+
+
+def _multipart(campos, arquivo=None):
+    """Monta um corpo multipart/form-data só com a biblioteca padrão."""
+    limite = "----painel" + hashlib.sha1(os.urandom(16)).hexdigest()[:20]
+    saida = io.BytesIO()
+    for k, v in campos.items():
+        saida.write(f"--{limite}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode())
+    if arquivo:
+        nome, dados, tipo = arquivo
+        saida.write(f"--{limite}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{nome}\"\r\n"
+                    f"Content-Type: {tipo}\r\n\r\n".encode())
+        saida.write(dados)
+        saida.write(b"\r\n")
+    saida.write(f"--{limite}--\r\n".encode())
+    return saida.getvalue(), "multipart/form-data; boundary=" + limite
+
+
+def enviar_foto_cloudinary(con, pid, cfg=None):
+    """Sobe a foto do produto para o Cloudinary e guarda o endereço público no painel.
+    A foto vai para a pasta da loja: cada cliente fica separado dentro da mesma conta."""
+    cfg = cfg or cloudinary_config()
+    if not (cfg["cloud_name"] and cfg["api_key"] and cfg["api_secret"]):
+        raise ValueError("Conecte o Cloudinary antes de enviar fotos.")
+    p = con.execute("SELECT id, nome, ean FROM produtos WHERE id=?", (pid,)).fetchone()
+    if not p:
+        raise ValueError("Produto não encontrado.")
+    caminho = os.path.join(fotos_dir(), f"{pid}.jpg")
+    if not os.path.exists(caminho):
+        raise ValueError("Este produto não tem foto tirada no painel.")
+    dados = open(caminho, "rb").read()
+    if len(dados) > MAX_FOTO_CLOUD:
+        raise ValueError("Foto maior que 10 MB.")
+    nome_publico = "".join(c for c in str(p["ean"] or "") if c.isdigit()) or f"produto-{pid}"
+    agora_ts = str(int(time.time()))
+    pasta = f"{cfg['pasta']}/produtos"
+    # assinatura exigida pelo Cloudinary: os parametros em ordem alfabetica + o segredo
+    base = f"folder={pasta}&public_id={nome_publico}&timestamp={agora_ts}&overwrite=true"
+    base = "&".join(sorted(base.split("&")))
+    assinatura = hashlib.sha1((base + cfg["api_secret"]).encode()).hexdigest()
+    corpo, tipo = _multipart({"api_key": cfg["api_key"], "timestamp": agora_ts, "folder": pasta,
+                              "public_id": nome_publico, "overwrite": "true", "signature": assinatura},
+                             (f"{nome_publico}.jpg", dados, "image/jpeg"))
+    cod, r = _cloudinary_http("POST", f"/{cfg['cloud_name']}/image/upload", cfg,
+                              corpo=corpo, cabecalhos={"Content-Type": tipo})
+    if cod not in (200, 201):
+        raise ValueError("O Cloudinary recusou a foto (código %s): %s"
+                         % (cod, (r.get("error") or {}).get("message", "")[:140]))
+    url = r.get("secure_url") or ""
+    if not url:
+        raise ValueError("O Cloudinary não devolveu o endereço da foto.")
+    con.execute("UPDATE produtos SET foto_url=?, atualizado_em=? WHERE id=?", (url, agora(), pid))
+    con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                (pid, agora(), "foto_hospedada", "", url, "cloudinary"))
+    con.commit()
+    return {"ok": True, "id": pid, "nome": p["nome"], "url": url, "bytes": len(dados)}
+
+
+LIMITE_FOTOS_PRIMEIRO = 3         # o primeiro envio e sempre pequeno, para conferir no iFood
+LIMITE_FOTOS_LOTE = 50
+
+
+def candidatos_foto(con, limite=60):
+    """Produtos com foto tirada no painel, dizendo se ela ja esta hospedada."""
+    itens = []
+    for r in con.execute("""SELECT p.id, p.nome, coalesce(p.ean,'') ean, coalesce(p.foto_url,'') foto_url
+                            FROM produtos p JOIN fotos f ON f.produto_id = p.id
+                            ORDER BY (coalesce(p.foto_url,'') <> ''), p.nome COLLATE NOCASE LIMIT ?""", (limite,)):
+        hospedada = r["foto_url"].startswith("http")
+        itens.append({"id": r["id"], "nome": r["nome"], "ean": r["ean"], "hospedada": hospedada,
+                      "url": r["foto_url"] if hospedada else "",
+                      "foto": f"/api/foto/{r['id']}"})
+    total = con.execute("SELECT COUNT(*) FROM fotos").fetchone()[0]
+    ja = con.execute("SELECT COUNT(*) FROM produtos WHERE coalesce(foto_url,'') LIKE 'http%'").fetchone()[0]
+    return {"itens": itens, "total_com_foto": total, "ja_hospedadas": ja,
+            "limite_primeiro": LIMITE_FOTOS_PRIMEIRO, "limite_lote": LIMITE_FOTOS_LOTE}
+
+
+def enviar_fotos_cloudinary(con, ids, confirmo=""):
+    """Sobe varias fotos de uma vez. O primeiro envio é de no máximo 3, para conferir antes.
+    Isto NÃO manda nada ao iFood: só hospeda a imagem e guarda o endereço no painel."""
+    ids = list(dict.fromkeys(int(i) for i in ids))
+    if not ids:
+        raise ValueError("Marque pelo menos um produto.")
+    primeiro = not con.execute("SELECT 1 FROM meta WHERE chave='cloudinary_primeiro_ok'").fetchone()
+    limite = LIMITE_FOTOS_PRIMEIRO if primeiro else LIMITE_FOTOS_LOTE
+    if len(ids) > limite:
+        raise ValueError("Marque no máximo %d foto(s) por vez%s."
+                         % (limite, " (o primeiro envio é de 3, para você conferir antes de mandar o resto)"
+                            if primeiro else ""))
+    if confirmo.strip().upper() != "ENVIAR":
+        raise ValueError("Para enviar as fotos, digite ENVIAR para confirmar.")
+    cfg = cloudinary_config()
+    if not (cfg["cloud_name"] and cfg["api_key"] and cfg["api_secret"]):
+        raise ValueError("Conecte o Cloudinary antes de enviar fotos.")
+    feitos, falhas = [], []
+    for pid in ids:
+        try:
+            feitos.append(enviar_foto_cloudinary(con, pid, cfg))
+        except ValueError as e:
+            falhas.append({"id": pid, "erro": str(e)})
+    if feitos and primeiro:
+        set_meta(con, "cloudinary_primeiro_ok", agora())
+        con.commit()
+    return {"enviadas": len(feitos), "falharam": len(falhas), "itens": feitos, "erros": falhas,
+            "aviso": ("As fotos foram hospedadas. Nada foi enviado ao iFood por aqui." if feitos
+                      else "Nenhuma foto foi hospedada.")}
 
 
 def estado_ifood():
@@ -4975,6 +5152,10 @@ class Handler(BaseHTTPRequestHandler):
                 for k in ("ja_no_ifood", "so_no_painel", "so_no_ifood"):
                     r[k] = {"n": len(d[k]), "itens": d[k][:200]}
                 return self._json(r)
+            if u.path == "/api/cloudinary/estado":
+                return self._json(estado_cloudinary())
+            if u.path == "/api/cloudinary/candidatos":
+                return self._json(candidatos_foto(con, int(qs.get("limite", 60))))
             if u.path == "/api/modelos":
                 return self._json(estado_modelos())
             if u.path == "/api/lixeira":
@@ -5218,6 +5399,18 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     return self._json(apagar_produto(con, int(u.path.split("/")[3]),
                                                      unquote(self.headers.get("X-Quem") or "painel")[:40]))
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
+            if u.path == "/api/cloudinary/conectar":
+                try:
+                    return self._json(conectar_cloudinary(json.loads(self._corpo() or b"{}")))
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
+            if u.path == "/api/cloudinary/enviar":
+                try:
+                    d = json.loads(self._corpo() or b"{}")
+                    return self._json(enviar_fotos_cloudinary(con, d.get("ids") or [],
+                                                              str(d.get("confirmo") or "")))
                 except ValueError as e:
                     return self._json({"erro": str(e)}, 400)
             if u.path == "/api/modelos/enviar":
