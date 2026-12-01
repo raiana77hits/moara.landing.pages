@@ -150,7 +150,7 @@ Para resolver cada um, escolha um caminho:
 O preço que vai para o iFood e para a 99Food é o **preço da loja dividido pelo divisor do
 `marca.json`** (0,7). O Anota Aí usa o preço da loja, sem divisão.
 
-O arredondamento vem do `marca.json`:
+O arredondamento vem do `marca.json`. A Vibe Pet usa **`cima`**, que é o padrão comercial da loja:
 
 | `arredondar_preco` | 20,00 ÷ 0,7 vira |
 | --- | --- |
