@@ -185,6 +185,23 @@ O arredondamento vem do `marca.json`. A Vibe Pet usa **`cima`**, que é o padrã
 | `normal` | 28,57 (arredondamento convencional, duas casas) |
 | `cima` | 28,58 (sempre sobe para o centavo seguinte) |
 
+### Margem de arredondamento comercial
+
+A conta ÷ 0,7 quase nunca dá um número redondo: 20,00 vira 28,58, 11,00 vira 15,72. Na prática a loja
+arredonda esses centavos — para 50, para 99, para o número inteiro.
+
+Por isso o painel tem a **`margem_preco`** no `marca.json`. A Vibe Pet usa **0,49**: qualquer diferença
+de até 49 centavos, para mais ou para menos, é arredondamento normal da loja e **não aparece como preço
+errado**. Só passa disso é que o painel aponta.
+
+| `margem_preco` | 20,00 ÷ 0,7 = 28,58. O painel reclama de... |
+| --- | --- |
+| `0.05` | qualquer coisa fora de 28,53 a 28,63 |
+| `0.49` | só fora de 28,09 a 29,07 |
+
+Isso vale nos dois lugares onde o painel compara preço: o filtro **"preços diferentes"** e a conferência
+com o catálogo do iFood.
+
 **Exceção autorizada por produto:** na ficha do produto dá para gravar um preço fixo para os
 apps, que passa por cima da regra. O painel **exige um motivo escrito** — sem motivo, recusa. A
 exceção aparece como aviso na tela de envio do iFood, para ninguém mandar sem perceber.

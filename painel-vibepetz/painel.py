@@ -64,6 +64,7 @@ MARCA_PADRAO = {
     "canais": list(CANAIS_CONHECIDOS),
     "destinos": ["anota", "ifood", "n99", "site"],
     "arredondar_preco": "normal",
+    "margem_preco": 0.05,        # arredondamento comercial que NAO conta como divergencia
     "usa_caixa": True,            # sistema de caixa (vendas, notas, estoque estimado)
     "usa_planilha_geral": False,  # importar a planilha "Estoque geral" (loja x Anota x iFood x fotos)
     "cores": {"principal": "#1E3FAE", "escuro": "#152E86",
@@ -130,6 +131,15 @@ def carregar_marca():
         m["arredondar_preco"] = modo
     elif modo:
         avisos.append("arredondar_preco so aceita cima ou normal; usando %s." % m["arredondar_preco"])
+    if "margem_preco" in lido:
+        try:
+            mg = float(str(lido["margem_preco"]).replace(",", "."))
+            if 0 <= mg <= 5:
+                m["margem_preco"] = round(mg, 2)
+            else:
+                avisos.append("A margem_preco precisa ficar entre 0 e 5 reais; usando %s." % m["margem_preco"])
+        except (TypeError, ValueError):
+            avisos.append("margem_preco invalida no marca.json; usando %s." % m["margem_preco"])
     pedidos = lido.get("destinos")
     if isinstance(pedidos, list):
         bons = [d for d in dict.fromkeys(pedidos) if d in ("anota", "ifood", "n99", "site")]
@@ -153,7 +163,11 @@ MARCA, MARCA_AVISOS = carregar_marca()
 LOJA = MARCA["loja"]
 TITULO = MARCA["titulo"]
 DIVISOR_APPS = MARCA["divisor_apps"]
-TOLERANCIA_PRECO = 0.05      # diferença de preço que não conta como divergência
+TOLERANCIA_PRECO = MARCA["margem_preco"]   # arredondamento comercial da loja: diferença até aqui
+                                           # NÃO conta como preço errado (vem do marca.json)
+# No Anota Aí o preço é o MESMO da loja, sem divisão: não há centavo para arredondar,
+# então lá qualquer diferença real continua aparecendo.
+TOLERANCIA_ANOTA = 0.01
 ARREDONDAR = MARCA["arredondar_preco"]
 
 
@@ -184,7 +198,7 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "19"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "20"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
 CANAIS_NOMES = {"anota": "Anota Aí", "nuvemshop": "Site (Nuvemshop)", "ifood": "iFood", "99food": "99Food"}
@@ -2490,9 +2504,9 @@ for _c, _n in (("anota", "falta_anota"), ("ifood", "falta_ifood"), ("99food", "f
 FILTROS["precos_diferentes"] = (
     "p.preco IS NOT NULL AND p.preco > 0 AND EXISTS (SELECT 1 FROM canais c "
     "WHERE c.produto_id=p.id AND c.preco IS NOT NULL AND c.preco > 0 AND ("
-    "   (c.canal='anota' AND ABS(c.preco - p.preco) > %(tol)s)"
+    "   (c.canal='anota' AND ABS(c.preco - p.preco) > %(exato)s)"
     " OR (c.canal IN ('ifood','99food') AND ABS(c.preco - (p.preco / %(div)s)) > %(tol)s)))"
-    % {"tol": TOLERANCIA_PRECO, "div": DIVISOR_APPS})
+    % {"tol": TOLERANCIA_PRECO, "exato": TOLERANCIA_ANOTA, "div": DIVISOR_APPS})
 FILTROS["est_negativo"] = "p.estimado IS NOT NULL AND p.estimado < 0"
 FILTROS["est_baixo"] = "p.estimado IS NOT NULL AND p.estimado >= 0 AND p.estimado <= 3"
 FILTROS["tem_estimado"] = "p.estimado IS NOT NULL"

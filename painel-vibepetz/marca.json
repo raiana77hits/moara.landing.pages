@@ -1,10 +1,11 @@
 {
-  "_leia": "Identidade e jeito deste painel: nome, cores, porta, divisor de preco dos apps, lojas (canais), destinos de envio e se a loja tem sistema de caixa. Depois de mudar: feche a janela preta, abra de novo e de Ctrl+F5 no navegador.",
+  "_leia": "Identidade e jeito deste painel: nome, cores, porta, divisor de preco dos apps, margem de arredondamento, lojas (canais), destinos de envio e se a loja tem sistema de caixa. Depois de mudar: feche a janela preta, abra de novo e de Ctrl+F5 no navegador.",
   "loja": "Vibe Pet",
   "titulo": "Painel de Estoque",
   "porta": 8766,
   "divisor_apps": 0.7,
   "arredondar_preco": "cima",
+  "margem_preco": 0.49,
   "canais": [
     "anota",
     "ifood",
