@@ -589,7 +589,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "21";
+const VERSAO = "22";
 const $ = s => document.querySelector(s);
 // divisor de preco dos apps: vem de marca.json pela rota /api/marca
 const CANAIS_NOMES = {anota:"Anota Aí", nuvemshop:"Site (Nuvemshop)", ifood:"iFood", "99food":"99Food"};
@@ -1187,7 +1187,7 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "11.0";
+const BUILD = "11.1";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
@@ -1722,6 +1722,12 @@ async function abrirIfoodApi(){
       <label class="op"><input type="radio" name="if-modo" value="reset"><span><b>Carga completa</b> (só na loja de teste) <b style="color:var(--warn,#b54708)">cuidado</b><br><small>Substitui o catálogo inteiro da loja de TESTE pelos produtos marcados. Nunca na loja real.</small></span></label>
       <label class="campo">Preço promocional (opcional, para todos os marcados)<input id="if-promo" inputmode="decimal" placeholder="ex.: 9,90 (precisa ser menor que o preço)"></label>
       <div id="if-rapidas" style="margin:10px 0"></div>
+      <details style="margin:10px 0;border:1px solid var(--line);border-radius:8px;padding:8px 10px">
+        <summary style="cursor:pointer;font-weight:700">📋 Colar uma lista de códigos de barras</summary>
+        <p style="font-size:13px;margin:6px 0">Para enviar <b>só o que você conferiu</b>. Cole os códigos separados por espaço, vírgula ou um por linha. O painel marca exatamente esses, nem um a mais.</p>
+        <textarea id="if-codigos" rows="4" style="width:100%;font:inherit;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)" placeholder="7898104093645&#10;7908169036096&#10;..."></textarea>
+        <button type="button" id="if-usar-codigos" class="pri" style="margin-top:6px">Usar esta lista</button>
+      </details>
       <div id="if-comp"></div>
       <input class="busca-lista" id="if-q" type="search" placeholder="Ou busque pelo nome ou código de barras" aria-label="Buscar produto">
       <div id="if-cab"></div>
@@ -1794,6 +1800,13 @@ async function abrirIfoodApi(){
       pintarLista();
     }
     if(e.target.closest("#if-nenhum")){ marcados.clear(); pintarLista(); }
+    if(e.target.closest("#if-usar-codigos")){
+      const txt = ($("#if-codigos").value || "").trim();
+      if(!txt){ $("#if-cab").innerHTML = `<div class="erro-msg">Cole os códigos de barras primeiro.</div>`; return; }
+      marcados.clear();
+      carregarLista("codigos:" + txt.replace(/[^0-9]+/g, " ").trim());
+      return;
+    }
     if(e.target.closest("#if-csv") && ultimaLista){
       const q = t => '"' + String(t ?? "").replace(/"/g, '""') + '"';
       const linhas = [["Produto", "Código de barras", "Preço no painel", "Preço no iFood", "Contado", "Estimado", "Contado em", "Site", "iFood", "99Food", "Avisos"].map(q).join(";")]

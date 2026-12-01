@@ -198,7 +198,7 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "21"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "22"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
 CANAIS_NOMES = {"anota": "Anota Aí", "nuvemshop": "Site (Nuvemshop)", "ifood": "iFood", "99food": "99Food"}
@@ -1428,6 +1428,15 @@ def candidatos_ifood(con, lista, divisor=DIVISOR_APPS, mostrar_enviados=False):
         b = lista[6:]
         nome = "Site " + ("sim" if b[0] == "1" else "não") + " · iFood " + ("sim" if b[1] == "1" else "não") + " · 99Food " + ("sim" if b[2] == "1" else "não")
         cond = " AND ".join((f, f"NOT {f}")[x == "0"] for f, x in ((_FLAG_SITE, b[0]), (_FLAG_IFOOD, b[1]), (_FLAG_99, b[2])))
+    elif lista.startswith("codigos:"):
+        # Lista colada pela pessoa: marca EXATAMENTE estes códigos de barras, nem um a mais.
+        # Serve para enviar só o que foi conferido e aprovado, sem depender de um filtro genérico.
+        pedidos = [norm_ean(c) for c in re.split(r"[^0-9]+", lista[8:]) if norm_ean(c)]
+        pedidos = list(dict.fromkeys(pedidos))[:LIMITE_LISTA_IFOOD]
+        if not pedidos:
+            raise ValueError("Nenhum código de barras válido na lista colada.")
+        nome = f"Lista colada ({len(pedidos)} código(s))"
+        cond = "p.ean_norm IN (" + ",".join("'" + c + "'" for c in pedidos) + ")"
     elif lista in listas_ifood():
         nome, cond = listas_ifood(con)[lista]
         if lista == "preco_ifood" and cond == "p.id IN ()":

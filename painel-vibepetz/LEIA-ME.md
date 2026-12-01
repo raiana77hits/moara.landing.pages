@@ -190,6 +190,19 @@ um dos dois, o painel recusa e diz qual falta.
 Como esse modo não mexe em preço nem em estoque, ele **não tem a trava de 1 produto no primeiro
 envio** — vai em lote desde o começo. Continua exigindo digitar **ENVIAR**.
 
+### Colar uma lista de códigos de barras
+
+Os botões de "Escolher sem digitar" montam listas por regra (contados hoje, preço diferente, etc.).
+Quando você quer enviar **exatamente** os produtos que conferiu, e nem um a mais, use
+**📋 Colar uma lista de códigos de barras**, logo abaixo desses botões.
+
+Cole os códigos separados por espaço, vírgula ou um por linha e clique em **Usar esta lista**. O painel
+marca só esses. É o jeito seguro de enviar um lote aprovado, sem depender de um filtro que possa
+pegar produto a mais.
+
+Se um produto da lista não aparecer, em geral é porque ele **já foi enviado à loja real** depois da
+última contagem: marque **"Mostrar também os que já enviei à loja real"** para vê-lo.
+
 ### Trava para testes: PAINEL_SEM_ENVIO
 
 Se a variável `PAINEL_SEM_ENVIO=1` estiver ligada, **nenhum envio sai do painel**, nem para a loja de
