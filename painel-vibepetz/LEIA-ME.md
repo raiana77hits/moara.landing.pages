@@ -190,6 +190,10 @@ um dos dois, o painel recusa e diz qual falta.
 Como esse modo não mexe em preço nem em estoque, ele **não tem a trava de 1 produto no primeiro
 envio** — vai em lote desde o começo. Continua exigindo digitar **ENVIAR**.
 
+Na lista de produtos, o texto embaixo de cada um **muda conforme o modo escolhido**. Em "Atualizar
+produto" ele mostra em vermelho o que mudaria de preço e estoque. Em "Melhorar a apresentação" ele
+mostra em verde que só vão nome, descrição e foto. Se você trocar o modo, a lista se redesenha.
+
 ### Colar uma lista de códigos de barras
 
 Os botões de "Escolher sem digitar" montam listas por regra (contados hoje, preço diferente, etc.).

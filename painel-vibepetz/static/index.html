@@ -589,7 +589,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "23";
+const VERSAO = "24";
 const $ = s => document.querySelector(s);
 // divisor de preco dos apps: vem de marca.json pela rota /api/marca
 const CANAIS_NOMES = {anota:"Anota Aí", nuvemshop:"Site (Nuvemshop)", ifood:"iFood", "99food":"99Food"};
@@ -1187,7 +1187,7 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "11.2";
+const BUILD = "11.3";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
@@ -1761,6 +1761,7 @@ async function abrirIfoodApi(){
   let ultimaLista = null, verEnviados = false;
   const brl2 = v => v == null ? "—" : "R$ " + Number(v).toFixed(2).replace(".", ",");
   const limiteLote = () => document.querySelector("input[name=if-dest]:checked").value === "real" ? 100 : 20;
+  const modoAtual = () => (document.querySelector("input[name=if-modo]:checked") || {}).value || "";
   const contaMarcados = () => { const el = $("#if-cont"); if(el) el.textContent = marcados.size + " marcado(s) · limite por envio: " + limiteLote(); };
   const pintarLista = () => {
     if(!ultimaLista) return;
@@ -1769,7 +1770,7 @@ async function abrirIfoodApi(){
       ${USA_CAIXA && L.itens.some(i => !i.pronto && (i.avisos || []).some(a => a.startsWith("sem preço"))) ? '<div style="margin:6px 0"><b style="color:var(--bad)">Há produtos sem preço nesta lista.</b> <button type="button" id="if-sem-preco" class="pri">Preencher os preços pelo Gestor Z</button></div>' : ""}
       <div style="margin-top:4px;font-size:13px"><label><input type="checkbox" id="if-ver-env" ${verEnviados ? "checked" : ""}> Mostrar também os que já enviei à loja real</label>${L.escondidos ? " <span style='color:var(--muted)'>(" + L.escondidos + " já enviados estão escondidos)</span>" : ""}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" id="if-todos">Marcar os próximos prontos (até o limite)</button><button type="button" id="if-nenhum">Desmarcar</button><button type="button" id="if-csv">Baixar esta lista (CSV)</button><span id="if-cont" style="align-self:center;color:var(--muted)"></span></div></div>`;
-    $("#if-lista").innerHTML = L.itens.map(i => `<label class="pv" style="display:flex;gap:8px;align-items:flex-start;${i.pronto ? "" : "opacity:.75"}"><input type="checkbox" data-i="${i.id}" ${marcados.has(i.id) ? "checked" : ""} ${i.pronto ? "" : "disabled"}><span>${esc(i.nome)}<br><small>${esc(i.ean || "sem código")} · painel ${brl2(i.preco)} → iFood ${brl2(i.preco_ifood)}${i.ifood_atual != null ? " (hoje no iFood " + brl2(i.ifood_atual) + ")" : ""} · contado ${i.estoque ?? "—"}${i.estimado != null && Math.round(i.estimado) !== i.estoque ? " (estimado " + Math.round(i.estimado) + ")" : ""}${i.conferido_em ? " em " + esc(data(i.conferido_em)) : ""}<br>Site ${i.site ? "✔" : "—"} · iFood ${i.ifood ? "✔" : "—"} · 99Food ${i.n99 ? "✔" : "—"}${(i.motivos || []).length ? '<br><b style="color:var(--bad)">' + i.motivos.map(esc).join(" · ") + "</b>" : ""}${i.avisos.length ? '<br><span style="color:var(--warn)">' + i.avisos.map(esc).join("; ") + "</span>" : ""}</small></span></label>`).join("");
+    $("#if-lista").innerHTML = L.itens.map(i => `<label class="pv" style="display:flex;gap:8px;align-items:flex-start;${i.pronto ? "" : "opacity:.75"}"><input type="checkbox" data-i="${i.id}" ${marcados.has(i.id) ? "checked" : ""} ${i.pronto ? "" : "disabled"}><span>${esc(i.nome)}<br><small>${esc(i.ean || "sem código")} · painel ${brl2(i.preco)} → iFood ${brl2(i.preco_ifood)}${i.ifood_atual != null ? " (hoje no iFood " + brl2(i.ifood_atual) + ")" : ""} · contado ${i.estoque ?? "—"}${i.estimado != null && Math.round(i.estimado) !== i.estoque ? " (estimado " + Math.round(i.estimado) + ")" : ""}${i.conferido_em ? " em " + esc(data(i.conferido_em)) : ""}<br>Site ${i.site ? "✔" : "—"} · iFood ${i.ifood ? "✔" : "—"} · 99Food ${i.n99 ? "✔" : "—"}${modoAtual() === "apresentacao" ? '<br><b style="color:var(--ok)">vai mandar: nome, descrição e foto · preço, estoque e ativo ficam como estão no iFood</b>' : ((i.motivos || []).length ? '<br><b style="color:var(--bad)">' + i.motivos.map(esc).join(" · ") + "</b>" : "")}${i.avisos.length ? '<br><span style="color:var(--warn)">' + i.avisos.map(esc).join("; ") + "</span>" : ""}</small></span></label>`).join("");
     contaMarcados();
   };
   const carregarLista = async chave => {
@@ -1838,6 +1839,8 @@ async function abrirIfoodApi(){
     leitor.onerror = () => { $("#if-arq-nome").innerHTML = `<span style="color:var(--bad)">Não consegui ler o arquivo.</span>`; };
     leitor.readAsText(f);
   });
+  document.querySelectorAll("input[name=if-modo], input[name=if-dest]").forEach(r =>
+    r.addEventListener("change", () => { contaMarcados(); if(ultimaLista) pintarLista(); }));
   $("#if-lista").addEventListener("change", contaMarcados);
   $("#if-ver").onclick = async () => {
     if(!marcados.size){ alert("Marque ao menos um produto."); return; }
