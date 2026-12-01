@@ -161,6 +161,10 @@ hospedadas antes.
    misturam com as de outro.
 3. **Escolher e enviar**: marque as fotos, digite **ENVIAR** e confirme.
 
+Enquanto envia, a tela mostra **"Enviando 12 de 37"** com o nome do produto da vez e uma barra
+que vai enchendo. Se alguma foto falhar, o contador avisa quantas deram erro — e no fim o painel
+lista cada uma com o motivo. Envio de 37 fotos leva alguns minutos; é normal.
+
 Travas de segurança:
 
 - O **primeiro envio é de no máximo 3 fotos**, para você conferir o resultado antes do resto.

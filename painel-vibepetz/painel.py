@@ -184,7 +184,7 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "18"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "19"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
 CANAIS_NOMES = {"anota": "Anota Aí", "nuvemshop": "Site (Nuvemshop)", "ifood": "iFood", "99food": "99Food"}
@@ -1177,6 +1177,8 @@ def enviar_foto_cloudinary(con, pid, cfg=None):
     return {"ok": True, "id": pid, "nome": p["nome"], "url": url, "bytes": len(dados)}
 
 
+CLOUD_PROGRESSO = {"rodando": False, "total": 0, "feitas": 0, "falharam": 0, "atual": ""}
+
 LIMITE_FOTOS_PRIMEIRO = 3         # o primeiro envio e sempre pequeno, para conferir no iFood
 LIMITE_FOTOS_LOTE = 50
 
@@ -1215,11 +1217,19 @@ def enviar_fotos_cloudinary(con, ids, confirmo=""):
     if not (cfg["cloud_name"] and cfg["api_key"] and cfg["api_secret"]):
         raise ValueError("Conecte o Cloudinary antes de enviar fotos.")
     feitos, falhas = [], []
-    for pid in ids:
-        try:
-            feitos.append(enviar_foto_cloudinary(con, pid, cfg))
-        except ValueError as e:
-            falhas.append({"id": pid, "erro": str(e)})
+    CLOUD_PROGRESSO.update({"rodando": True, "total": len(ids), "feitas": 0, "falharam": 0, "atual": ""})
+    try:
+        for pid in ids:
+            nome = (con.execute("SELECT nome FROM produtos WHERE id=?", (pid,)).fetchone() or [""])[0]
+            CLOUD_PROGRESSO["atual"] = nome
+            try:
+                feitos.append(enviar_foto_cloudinary(con, pid, cfg))
+                CLOUD_PROGRESSO["feitas"] += 1
+            except ValueError as e:
+                falhas.append({"id": pid, "erro": str(e)})
+                CLOUD_PROGRESSO["falharam"] += 1
+    finally:
+        CLOUD_PROGRESSO.update({"rodando": False, "atual": ""})
     if feitos and primeiro:
         set_meta(con, "cloudinary_primeiro_ok", agora())
         con.commit()
@@ -5154,6 +5164,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(r)
             if u.path == "/api/cloudinary/estado":
                 return self._json(estado_cloudinary())
+            if u.path == "/api/cloudinary/progresso":
+                return self._json(dict(CLOUD_PROGRESSO))
             if u.path == "/api/cloudinary/candidatos":
                 return self._json(candidatos_foto(con, int(qs.get("limite", 60))))
             if u.path == "/api/modelos":

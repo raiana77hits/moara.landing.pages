@@ -165,6 +165,8 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
   align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);
   border-radius:10px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:15px}
 #barra-desfazer.on{display:flex}
+.barra-prog{height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:6px}
+.barra-prog i{display:block;height:100%;width:0;background:var(--principal,#1E3FAE);transition:width .4s}
 #barra-desfazer .cresce{flex:1;min-width:180px}
 @media (max-width:900px){#barra-desfazer{bottom:calc(96px + env(safe-area-inset-bottom))}}
 #alerta-versao{background:var(--bad);color:#fff;padding:14px 16px;font-size:16px;font-weight:600;line-height:1.35;position:sticky;top:0;z-index:50}
@@ -586,7 +588,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "18";
+const VERSAO = "19";
 const $ = s => document.querySelector(s);
 // divisor de preco dos apps: vem de marca.json pela rota /api/marca
 const CANAIS_NOMES = {anota:"Anota Aí", nuvemshop:"Site (Nuvemshop)", ifood:"iFood", "99food":"99Food"};
@@ -1000,16 +1002,30 @@ async function abrirCloud(){
   $("#cl-nenhum").onclick = () => { c.querySelectorAll(".cl-ck").forEach(k => k.checked = false); cl.sel.clear(); atualiza(); };
   $("#cl-enviar").onclick = async ev => {
     if(!cl.sel.size){ alert("Marque pelo menos uma foto."); return; }
-    ev.target.disabled = true; $("#cl-res").className = ""; $("#cl-res").textContent = "Enviando…";
+    ev.target.disabled = true; $("#cl-res").className = "";
+    const total = cl.sel.size;
+    $("#cl-res").innerHTML = `<b id="cl-prog">Enviando… preparando</b><div class="barra-prog"><i id="cl-barra"></i></div>`;
+    const relogio = setInterval(async () => {
+      try{
+        const p = await api("/api/cloudinary/progresso");
+        if(!p.total) return;
+        const feitas = p.feitas + p.falharam;
+        $("#cl-prog").textContent = `Enviando ${Math.min(feitas + 1, p.total)} de ${p.total}` +
+          (p.atual ? ` · ${p.atual}` : "") + (p.falharam ? ` · ${p.falharam} com erro` : "");
+        $("#cl-barra").style.width = Math.round(feitas / p.total * 100) + "%";
+      }catch(e){}
+    }, 900);
     try{
       const r = await api("/api/cloudinary/enviar", {method:"POST", body: JSON.stringify({
         ids:[...cl.sel], confirmo:$("#cl-conf").value})});
+      clearInterval(relogio);
       $("#cl-res").innerHTML = `<div class="ok-msg">${num(r.enviadas)} foto(s) na internet. ${esc(r.aviso)}</div>` +
         (r.erros.length ? `<div class="erro-msg">${r.erros.map(x => esc(x.erro)).join("<br>")}</div>` : "") +
         (r.itens.length ? `<div class="rolagem" style="margin-top:8px"><table class="mini"><tbody>${
           r.itens.map(i => `<tr><td>${esc(i.nome)}</td><td><a href="${esc(i.url)}" target="_blank" rel="noopener">ver a foto</a></td></tr>`).join("")}</tbody></table></div>` : "");
       setTimeout(abrirCloud, 2500);
-    }catch(err){ ev.target.disabled = false; $("#cl-res").className = "erro-msg"; $("#cl-res").textContent = err.message; }
+    }catch(err){ clearInterval(relogio); ev.target.disabled = false;
+      $("#cl-res").className = "erro-msg"; $("#cl-res").textContent = err.message; }
   };
 }
 
@@ -1170,7 +1186,7 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "9.9";
+const BUILD = "10.0";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
