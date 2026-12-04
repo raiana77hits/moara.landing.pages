@@ -1398,9 +1398,17 @@ async function abrirIfoodApi(){
   };
   try{
     const rap = await api("/api/ifood-api/comparar");
-    $("#if-rapidas").innerHTML = `<b>Escolher sem digitar</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">` +
-      rap.listas.map(l => `<button type="button" data-l="${l.chave}"${l.chave === "preco_ifood" ? ' class="pri"' : ""}>${l.chave === "preco_ifood" ? "💲 Atualizar preço e estoque do iFood" : esc(l.nome)}</button>`).join("") +
-      `<button type="button" id="if-comparar" class="pri">📊 Comparar Site × iFood × 99</button></div>`;
+    const L = Object.fromEntries(rap.listas.map(l => [l.chave, l.nome]));
+    const bt = (k, txt, pri) => L[k] === undefined ? "" : `<button type="button" data-l="${k}"${pri ? ' class="pri"' : ""}>${txt || esc(L[k])}</button>`;
+    const grupo = (tit, ks, extra) => `<div style="margin-top:10px"><b>${tit}</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${ks.join("")}${extra || ""}</div></div>`;
+    const usados = ["contados_fora_venda", "preco_ifood", "contados_hoje", "nao_contados", "zerados"];
+    $("#if-rapidas").innerHTML =
+      grupo("1. Colocar no ar o que foi contado", [bt("contados_fora_venda", "▶ Ativar contados que estão fora de venda", true), bt("contados_hoje", "Contados hoje")]) +
+      grupo("2. Manter o que já está no ar", [bt("preco_ifood", "💲 Atualizar preço e estoque do iFood", true)]) +
+      grupo("3. Tirar do ar", [bt("nao_contados", "Não contados: zerar e desativar"), bt("zerados", "Estoque zero: desativar")]) +
+      `<details style="margin-top:12px"><summary style="cursor:pointer"><b>Mais opções</b></summary><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">` +
+      rap.listas.filter(l => !usados.includes(l.chave)).map(l => bt(l.chave)).join("") +
+      `<button type="button" id="if-comparar">📊 Comparar Site × iFood × 99</button></div></details>`;
     $("#if-comparar").onclick = async () => {
       const c2 = await api("/api/ifood-api/comparar");
       const sn = x => x ? "✔" : "—";
