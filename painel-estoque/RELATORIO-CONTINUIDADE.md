@@ -8,7 +8,7 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 - Nada é escrito em loja real (iFood, 99Food, Nuvemshop) sem prévia e OK explícito dela.
 - Regras de preço: Gestor Z é o oficial; site = Gestor Z; iFood/99 = Gestor Z ÷ 0,70 (tolerância R$ 0,05).
 - Não alterar preço, estoque ou código de barras; não apagar/desativar produtos no projeto de catálogo.
-- Não contratar serviço pago sem autorização. Não misturar dados da Vibe Pet com os da Casa de Embalagens.
+- Não contratar serviço pago sem autorização. Este projeto é só da Casa de Embalagens: não usar nem citar informações de outros clientes ou painéis. O relatório do portal iFood Developer serve apenas para entender como o portal funciona.
 - 202 do iFood não é prova de publicação.
 
 ## 2. O sistema
@@ -51,8 +51,7 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 1. Posso mudar o painel para **não mandar `details` no dia a dia** (só preço, estoque, ativo; PATCH para itens existentes)?
 2. Posso começar a fase 1 (área de qualidade + nomes comerciais), sem enviar nada ao iFood?
 3. Para os 1.048 itens sem foto: ela tem fotos ou catálogos de fornecedores?
-4. Onde está o código do painel da Vibe Petz com API (só vimos resumos de sessões)?
-5. Autoriza, no piloto, 1 envio de teste de `details` em 1 produto real?
+4. Autoriza, no piloto, 1 envio de teste de `details` em 1 produto real?
 
 **Plano em fases (cada uma com aprovação)**
 0. Backup e separação de dados entre clientes. 1. Campos novos (nome comercial, descrição, marca, status) e área de qualidade. 2. Nomes comerciais por regra, com planilha de revisão. 3. Descrições só com fatos confirmados. 4. Imagens (1000×1000 JPG fundo branco, hospedagem HTTPS pública, checagem do link). 5. Piloto com 7 produtos reais (PATCH só de `details`, com trava contra preço/estoque/ativo). 6. Atualização em massa em lotes. 7. Estrutura reaproveitável para a Humanize Marketing Digital.

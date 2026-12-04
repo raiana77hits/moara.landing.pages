@@ -51,19 +51,11 @@ Os envios reais feitos até agora foram de preço, estoque e ativo/inativo. O co
 ❓ Não consta na documentação: formato e tamanho da imagem, quem controla nome/imagem/descrição da biblioteca compartilhada, o que passa por análise, cadastro de produto sem código de barras.
 A página da API de Catálogo v2 (que tem upload de imagem, `imagePath`, limite de 5 MB, JPG/PNG) existe, mas não está claro que se aplica a lojas do módulo Groceries.
 
-## 4. Comparação com a Vibe Petz
-Li apenas o resultado final de duas sessões (não o código). O que existe lá:
-- Campo **Descrição** por produto no painel, filtro "Sem descrição" e saída no CSV.
-- Planilha de revisão com status em 3 níveis (validado com fonte / corrigido / confirmar embalagem física) e coluna de aprovação.
-- Método aprendido: **usar só o nome do painel como base**, afirmar só o que está escrito, nenhum benefício inventado. A primeira versão casou nomes errados e gerou descrições de outro produto.
-- Só **3 de 223** ficaram validados com fonte. O resto precisou de conferência física. Ler dados da foto da embalagem funcionou bem.
-- O painel da Vibe Petz (`painel-catalogos`) **só lê planilhas**; não envia nada para o iFood.
-- A API do iFood na Vibe Petz ainda está "em teste". **Não vi hospedagem de imagens** nem envio de descrição por API validado.
-
-Conclusão: neste ponto a Casa de Embalagens está **à frente em API** (envio real validado). A Vibe Petz contribui com o **método de descrições e revisão**.
+## 4. (Removido)
+O painel da Casa de Embalagens é independente. Nenhuma informação de outros clientes é usada neste projeto.
 
 ## 5. Reaproveitar, adaptar, desenvolver
-**Reaproveitar já:** método de descrições e statuses; campo Descrição e filtro; planilha de revisão; backups e travas de envio real; lista de produtos por EAN.
+**Reaproveitar já:** campo Descrição e filtro; planilha de revisão; backups e travas de envio real; lista de produtos por EAN.
 **Adaptar:** vocabulário de padronização (embalagens: capacidade, dimensões, unidades por pacote, material, com/sem tampa); regra de fonte de informação (foto da embalagem, ficha do fornecedor).
 **Desenvolver:** campos novos (nome comercial, marca, descrição, atributos confirmados, status de aprovação); área de qualidade; pipeline de imagens; hospedagem; envio só de campos novos (PATCH de `details`) com trava para não mexer em preço/estoque/ativo; comparação enviado × publicado pela exportação do iFood.
 
@@ -102,7 +94,7 @@ Não há endpoint de status. A exportação do catálogo do iFood tem as colunas
 ## 11. Perguntas que preciso que você responda antes da fase 1
 1. Posso começar pela **área de qualidade e pelos nomes comerciais** (sem enviar nada ao iFood)?
 2. Onde estão as fotos hoje? Para as 1.048 sem foto, você tem as fotos originais ou fornecedores com catálogo de imagens?
-3. O painel da Vibe Petz com API tem código em algum lugar (repositório ou zip) que eu possa ler? Só vi o resumo final das sessões.
+3. (Removida: não usamos material de outros clientes.)
 4. Autoriza, quando chegar a hora, 1 envio piloto de `details` em 1 produto real?
 
 ---
