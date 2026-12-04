@@ -198,7 +198,7 @@ def preco_app(preco, divisor=None):
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or MARCA["porta"])
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "24"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "25"      # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = tuple(MARCA["canais"])
 CANAIS_NOMES = {"anota": "Anota Aí", "nuvemshop": "Site (Nuvemshop)", "ifood": "iFood", "99food": "99Food"}
@@ -1529,8 +1529,11 @@ def previa_ifood_item(con, ids, divisor=DIVISOR_APPS, modo="post", promo=None, l
                 desativar_bloqueia = True
         if modo == "apresentacao":
             # Melhora a APRESENTACAO do produto no iFood: nome, descricao e foto.
-            # Preco, estoque e ativo sao copiados do CATALOGO DO IFOOD, nao do painel:
-            # assim o que ja esta publicado fica exatamente como esta.
+            # Vai por PATCH, que a documentacao do iFood indica para "alterar detalhes do
+            # produto (nome, descricao, marca)": so o barcode e obrigatorio e TUDO o que nao
+            # for enviado e preservado. Por isso o corpo nao leva preco, estoque nem ativo -
+            # eles ficam exatamente como ja estao publicados, sem o painel precisar copia-los.
+            # Antes isto ia por POST, que e envio completo e zera o que nao for enviado.
             fora = _cat_ifood_cache(con)
             item, _como = achar_no_ifood(fora["cat"], p, fora["codigos"].get(p["id"], ()))
             det = corpo.get("details") or {}
@@ -1548,13 +1551,6 @@ def previa_ifood_item(con, ids, divisor=DIVISOR_APPS, modo="post", promo=None, l
             if not item:
                 avisos.append("não está no catálogo do iFood que o painel leu: este modo só atualiza quem já existe lá")
                 desativar_bloqueia = True
-            else:
-                if item["preco"] is not None:
-                    novo["prices"] = {"price": round(float(item["preco"]), 2)}
-                if item["qtd"] is not None:
-                    novo["inventory"] = {"stock": int(float(item["qtd"]))}
-                if item["em_venda"] is not None:
-                    novo["active"] = bool(item["em_venda"])
             corpo = novo
         if modo == "preco":                 # muda só o preço: não mexe em estoque nem em ativo
             corpo = {"barcode": corpo["barcode"], "name": corpo["name"], **({"prices": corpo["prices"]} if "prices" in corpo else {})}
@@ -1589,7 +1585,7 @@ def previa_ifood_item(con, ids, divisor=DIVISOR_APPS, modo="post", promo=None, l
            "desativar": "POST /item/v1.0/ingestion/{loja}?reset=false  (DESATIVAR: estoque 0 e produto inativo)",
            "preco": "PATCH /item/v1.0/ingestion/{loja}  (SÓ O PREÇO)",
            "atualizar": "POST (com contagem: preço, estoque e ativo) e PATCH (sem contagem: só preço)  /item/v1.0/ingestion/{loja}",
-           "apresentacao": "POST /item/v1.0/ingestion/{loja}?reset=false  (nome, descrição e foto; preço, estoque e ativo copiados do iFood)"}[modo]
+           "apresentacao": "PATCH /item/v1.0/ingestion/{loja}  (só nome, descrição e foto; o que não é enviado o iFood preserva)"}[modo]
     return {"endereco": end, "modo": modo, "itens": itens, "enviaveis": sum(1 for i in itens if not i["bloqueia"])}
 
 
@@ -1656,7 +1652,7 @@ def enviar_ifood_item(con, ids, ambiente="teste", quem="painel", modo="post", pr
     if modo == "atualizar":        # quem tem contagem (ativo/estoque) vai por POST; quem não tem, só o preço, por PATCH
         grupos = [("POST", base_url + "?reset=false", [c for c in corpo if "active" in c]),
                   ("PATCH", base_url, [c for c in corpo if "active" not in c])]
-    elif modo in ("patch", "preco"):
+    elif modo in ("patch", "preco", "apresentacao"):
         grupos = [("PATCH", base_url, corpo)]
     else:
         grupos = [("POST", base_url + f"?reset={'true' if modo == 'reset' else 'false'}", corpo)]

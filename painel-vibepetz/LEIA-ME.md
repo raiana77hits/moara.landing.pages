@@ -180,9 +180,14 @@ Na tela **Ferramentas > 🍔 iFood (API)**, parte 2, existe a opção **"Melhora
 Ela serve para produto que **já está no iFood** e manda só três coisas: o **nome padronizado**, a
 **descrição** e a **foto hospedada** no Cloudinary.
 
-O preço, o estoque e o "está à venda" **não vêm do painel**: são copiados do próprio catálogo do iFood
-que o painel leu. Ou seja, **o que está publicado hoje continua igual**. É a diferença para a opção
-"Enviar o produto completo", que manda os valores do painel.
+O envio vai por **PATCH**, que é o que a documentação do iFood indica para "alterar detalhes do produto
+(nome, descrição, marca)". No PATCH **só o código de barras é obrigatório e tudo o que não é enviado o
+iFood preserva**. Por isso preço, estoque e "está à venda" **nem entram no envio** e continuam exatamente
+como estão publicados.
+
+É a diferença para a opção "Enviar o produto completo", que usa POST: POST é envio completo e **zera o
+que não for enviado**. Até a versão 24 este modo usava POST e copiava preço e estoque do catálogo lido;
+agora não precisa mais copiar nada.
 
 Um produto só entra nesse envio se tiver **descrição escrita no painel** e **foto na internet**. Sem
 um dos dois, o painel recusa e diz qual falta.
