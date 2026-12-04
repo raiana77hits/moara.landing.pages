@@ -540,7 +540,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "9";
+const VERSAO = "10";
 const $ = s => document.querySelector(s);
 const est = {q:"", filtro:"todos", grupo:"", pagina:1, total:0};
 let RESUMO = null;
@@ -894,7 +894,7 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "9.7";
+const BUILD = "9.8";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
@@ -1346,9 +1346,9 @@ async function abrirIfoodApi(){
       <p>Cria ou atualiza o produto (sem apagar nada). Primeiro você vê o que seria enviado.</p>
       <label class="op"><input type="radio" name="if-dest" value="teste" checked><span><b>Loja de teste</b></span></label>
       <label class="op"><input type="radio" name="if-dest" value="real"><span><b style="color:var(--bad)">Loja REAL</b> (clientes de verdade veem)<br><small>O <b>primeiro envio é de 1 produto só</b>, para você conferir no iFood. Depois, até 100 por vez. A carga completa (reset) nunca é feita na loja real. Precisa do ID, segredo e loja reais acima (ID ${ok(e.real.id)} · segredo ${ok(e.real.segredo)} · loja ${ok(e.real.loja)}).</small></span></label>
-      <label class="op"><input type="radio" name="if-modo" value="atualizar" checked><span><b>Atualizar produto</b> (preço, estoque e ativo)<br><small>Para produto que <b>já está no iFood</b>. Manda o preço (Gestor Z ÷ 0,70) e, se o produto foi contado, o estoque e o ativo juntos: estoque maior que zero = ativo; zero = inativo. <b>Sem contagem, muda só o preço.</b> Não mexe em categoria, foto nem descrição. Use o botão "💲 Atualizar preço e estoque do iFood".</small></span></label>
-      <label class="op"><input type="radio" name="if-modo" value="desativar"><span><b>Zerar e desativar</b> (tirar do ar)<br><small>Manda estoque 0 e produto inativo. Serve para produto <b>não contado</b> ou contado com estoque zero. Produto contado com estoque maior que zero é bloqueado. Use a lista "NÃO contados e no iFood".</small></span></label>
-      <label class="op"><input type="radio" name="if-modo" value="post"><span><b>Enviar o produto completo</b> (cadastrar produto novo)<br><small>Manda todos os dados (nome, preço, estoque, categoria). Pode trocar a categoria de produto que já existe lá. Não apaga nada.</small></span></label>
+      <label class="op"><input type="radio" name="if-modo" value="atualizar" checked><span><b>Atualizar produto</b> (preço, estoque e ativo)<br><small>Para produto que <b>já está no iFood</b>. Manda o preço (Gestor Z ÷ 0,70) e, se o produto foi contado, o estoque e o ativo juntos: estoque maior que zero = ativo; zero = inativo. <b>Sem contagem, muda só o preço.</b> Vai por <b>PATCH</b> (altera só o que é enviado): não mexe em categoria, foto nem descrição. Use o botão "💲 Atualizar preço e estoque do iFood".</small></span></label>
+      <label class="op"><input type="radio" name="if-modo" value="desativar"><span><b>Zerar e desativar</b> (tirar do ar)<br><small>Manda estoque 0 e produto inativo, por <b>PATCH</b> quando o produto já está no iFood: não mexe em foto, descrição nem categoria. Serve para produto <b>não contado</b> ou contado com estoque zero. Produto contado com estoque maior que zero é bloqueado. Use a lista "NÃO contados e no iFood".</small></span></label>
+      <label class="op"><input type="radio" name="if-modo" value="post"><span><b>Enviar o produto completo</b> (cadastrar produto novo)<br><small>Só para produto que <b>ainda não está no iFood</b>: manda nome, preço, estoque, categoria e a foto do site. É um <b>POST</b>: em produto que já existe lá, o que não for enviado pode voltar ao padrão (foto e descrição). Para produto que já está no iFood use "Atualizar produto".</small></span></label>
       <label class="op"><input type="radio" name="if-modo" value="reset"><span><b>Carga completa</b> (só na loja de teste) <b style="color:var(--warn,#b54708)">cuidado</b><br><small>Substitui o catálogo inteiro da loja de TESTE pelos produtos marcados. Nunca na loja real.</small></span></label>
       <label class="campo">Preço promocional (opcional, para todos os marcados)<input id="if-promo" inputmode="decimal" placeholder="ex.: 9,90 (precisa ser menor que o preço)"></label>
       <div id="if-rapidas" style="margin:10px 0"></div>
@@ -1440,13 +1440,13 @@ async function abrirIfoodApi(){
     catch(err){ alert(err.message); return; }
     const pv = $("#if-prev"); pv.hidden = false;
     const ver = x => x ? "sim" : "não";
-    pv.innerHTML = p.itens.map(i => { const r = i.resumo || {};
-      return `<div class="aviso" style="margin:8px 0" data-pid="${i.pid}"><b>${esc(i.nome)}</b>${r.ja_no_ifood ? ' <span class="pill">já está no iFood</span>' : ""}
-        <div style="margin:4px 0;font-size:13px">Preço no iFood <b>${brl2(r.preco)}</b> · estoque <b>${r.estoque ?? "não muda"}</b> · ativo <b>${r.ativo == null ? "não muda" : ver(r.ativo)}</b>${modoIf() === "atualizar" ? "" : ` · foto <b>${r.imagem ? "vai" : "não vai"}</b>${r.imagem ? "" : " <small>(o iFood precisa de um endereço público de imagem; a foto da prateleira não serve)</small>"}`}</div>
+    pv.innerHTML = p.itens.map(i => { const r = i.resumo || {}, det = !!(i.corpo && i.corpo.details);
+      return `<div class="aviso" style="margin:8px 0" data-pid="${i.pid}"><b>${esc(i.nome)}</b>${r.ja_no_ifood ? ' <span class="pill">já está no iFood</span>' : ""} <span class="pill">${i.metodo === "PATCH" ? "PATCH: altera só o que está abaixo" : "POST: envio completo"}</span>
+        <div style="margin:4px 0;font-size:13px">Preço no iFood <b>${brl2(r.preco)}</b> · estoque <b>${r.estoque ?? "não muda"}</b> · ativo <b>${r.ativo == null ? "não muda" : ver(r.ativo)}</b>${det ? ` · foto <b>${r.imagem ? "vai" : "não vai"}</b>${r.imagem ? "" : " <small>(o iFood precisa de um endereço público de imagem; a foto da prateleira não serve)</small>"}` : ""}</div>
         ${r.preco == null ? '<div class="if-sug" style="margin-top:6px;font-size:13px">Sem preço: procurando no Gestor Z…</div>' : ""}
-        ${r.ja_no_ifood && modoIf() !== "atualizar" ? '<div style="color:var(--warn);font-size:13px">Já foi enviado antes: reenviar o produto completo pode trocar a categoria que está lá.</div>' : ""}
-        ${modoIf() === "atualizar" ? '<div style="font-size:12px;color:var(--muted)">Neste modo a categoria, a foto e a descrição <b>não são enviadas</b>: o que já está no iFood continua.</div>' : ""}
-        <div style="display:${modoIf() === "atualizar" ? "none" : "flex"};gap:6px;flex-wrap:wrap;align-items:end;margin-top:6px">
+        ${r.ja_no_ifood && i.metodo === "POST" ? '<div style="color:var(--bad);font-size:13px">Este produto já está no iFood e este modo faz <b>envio completo (POST)</b>: o que não for enviado pode voltar ao padrão (foto, descrição). Para preço e estoque use "Atualizar produto".</div>' : ""}
+        ${det ? "" : '<div style="font-size:12px;color:var(--muted)">Foto, descrição e categoria <b>não vão neste envio</b>: o que já está no iFood continua como está.</div>'}
+        <div style="display:${det ? "flex" : "none"};gap:6px;flex-wrap:wrap;align-items:end;margin-top:6px">
           <label style="flex:1;min-width:130px">Departamento no iFood<input class="if-dep" value="${esc(r.departamento)}" style="width:100%"></label>
           <label style="flex:1;min-width:130px">Categoria no iFood<input class="if-cat2" value="${esc(r.categoria)}" placeholder="ex.: Aromatizantes de ambiente" style="width:100%"></label>
           <button type="button" class="if-salvar-cat">Salvar categoria</button></div>
