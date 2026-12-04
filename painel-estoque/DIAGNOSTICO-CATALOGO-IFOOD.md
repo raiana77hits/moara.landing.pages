@@ -104,3 +104,16 @@ Não há endpoint de status. A exportação do catálogo do iFood tem as colunas
 2. Onde estão as fotos hoje? Para as 1.048 sem foto, você tem as fotos originais ou fornecedores com catálogo de imagens?
 3. O painel da Vibe Petz com API tem código em algum lugar (repositório ou zip) que eu possa ler? Só vi o resumo final das sessões.
 4. Autoriza, quando chegar a hora, 1 envio piloto de `details` em 1 produto real?
+
+---
+## 12. Atualização (4/12/2026): relatório do portal iFood Developer
+Fonte: relatório de leitura do portal (somente leitura, nada alterado).
+- 📄 `details.imageUrl` ("Image url.") e `details.description` existem, sem regras de formato, tamanho ou HTTPS.
+- ✅ Suporte (ticket 36555112): não existe endpoint de consulta após o ingestion. Oferece validar o envio por chamado.
+- ❓ Não documentado: iFood ignorar foto/descrição de item casado com o catálogo global.
+- 📄 POST é envio completo (campos omitidos voltam ao padrão, `null` apaga). PATCH só altera o enviado.
+- Logs da API: tudo 202, exceto rajada de 429 em 28/11. Logs não guardam o corpo.
+
+**Risco no painel:** `ifood_item_corpo` (painel.py) manda `details` em todo POST, com `description` igual ao nome e `imageUrl` só se houver foto na Nuvemshop. Pode sobrescrever/apagar foto e descrição já existentes no iFood (compatível com "Detalhes do Produto foi alterado para ''" no histórico; não confirmado).
+
+**Proposta (aguarda aprovação):** não enviar `details` no dia a dia; usar PATCH de preço/estoque/ativo para itens existentes; abrir chamado de validação antes de qualquer piloto de imagem/descrição.
