@@ -55,7 +55,7 @@ STATIC = os.path.join(BASE, "static")
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or "8765")
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "9"      # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "10"     # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = ("nuvemshop", "ifood", "99food")
 
@@ -744,9 +744,12 @@ def testar_ifood(amb):
     return r
 
 
-def ifood_item_corpo(p, divisor=0.70):
+def ifood_item_corpo(p, divisor=0.70, com_detalhes=False):
     """Um produto do painel no formato da API de Item do iFood (POST /item/v1.0/ingestion).
-    Devolve (corpo, avisos). Campos: barcode e name são obrigatórios; o resto é opcional."""
+    Devolve (corpo, avisos). Campos: barcode e name são obrigatórios; o resto é opcional.
+    com_detalhes=False (padrão): NÃO manda 'details' (foto, descrição, categoria). No POST o iFood volta ao
+    padrão o que não foi enviado, então mandar 'details' em produto que já existe lá pode apagar a foto e a
+    descrição boas do catálogo. Só produto novo vai com detalhes (ver DIAGNOSTICO-CATALOGO-IFOOD.md)."""
     avisos = []
     ean = "".join(c for c in str(p["ean"] or "") if c.isdigit())
     if not 6 <= len(ean) <= 14:
@@ -771,27 +774,29 @@ def ifood_item_corpo(p, divisor=0.70):
         corpo["prices"] = {"price": round(pe / divisor + 1e-9, 2)}
     else:
         avisos.append("sem preço")
-    det = {}
-    if p["foto_url"]:
-        det["imageUrl"] = p["foto_url"]
-    det["description"] = corpo["name"]
-    un = str(p["unidade"] or "").strip().upper()
-    if un in ("UN", "KG", "G", "L", "ML"):
-        det["unit"] = un
-    cat = {}
-    if p["grupo"]:
-        cat["department"] = str(p["grupo"]).title()[:60]
-    if p["ifood_cat"]:                      # categoria escolhida à mão para o iFood: vale mais que o grupo do Gestor Z
-        cat = {"department": str(p["ifood_depto"] or p["grupo"] or p["ifood_cat"]).title()[:60], "category": str(p["ifood_cat"])[:60]}
-    elif p["categoria_nome"]:
-        partes = [x.strip() for x in str(p["categoria_nome"]).split(">")]
-        cat["category"] = partes[-1][:60]
-        if len(partes) > 2:
-            cat["subCategory"] = partes[-1][:60]
-            cat["category"] = partes[-2][:60]
-    if cat:
-        det["categorization"] = cat
-    corpo["details"] = det
+    if com_detalhes:
+        det = {}
+        if p["foto_url"]:
+            det["imageUrl"] = p["foto_url"]
+        # descrição: nunca repetir o nome (sujava o catálogo e não acrescenta nada). Virá da área de qualidade.
+        un = str(p["unidade"] or "").strip().upper()
+        if un in ("UN", "KG", "G", "L", "ML"):
+            det["unit"] = un
+        cat = {}
+        if p["grupo"]:
+            cat["department"] = str(p["grupo"]).title()[:60]
+        if p["ifood_cat"]:                  # categoria escolhida à mão para o iFood: vale mais que o grupo do Gestor Z
+            cat = {"department": str(p["ifood_depto"] or p["grupo"] or p["ifood_cat"]).title()[:60], "category": str(p["ifood_cat"])[:60]}
+        elif p["categoria_nome"]:
+            partes = [x.strip() for x in str(p["categoria_nome"]).split(">")]
+            cat["category"] = partes[-1][:60]
+            if len(partes) > 2:
+                cat["subCategory"] = partes[-1][:60]
+                cat["category"] = partes[-2][:60]
+        if cat:
+            det["categorization"] = cat
+        if det:
+            corpo["details"] = det
     if qtd is not None:
         corpo["inventory"] = {"stock": qtd}
     else:
@@ -907,6 +912,16 @@ def comparar_canais(con):
             "listas": [{"chave": k, "nome": v[0]} for k, v in listas_ifood().items()]}
 
 
+def ja_no_ifood(con, p):
+    """True quando o produto já está no catálogo do iFood (canal, histórico de envio real ou exportação).
+    Serve para não mandar 'details' nem POST em produto existente."""
+    if con.execute("SELECT 1 FROM produtos p WHERE p.id=? AND " + _FLAG_IFOOD, (p["id"],)).fetchone():
+        return True
+    ean = norm_ean(p["ean"])            # a exportação guarda o ean só com dígitos (pode ter zero à esquerda)
+    return bool(ean) and con.execute(
+        "SELECT 1 FROM ifood_catalogo WHERE ltrim(ean,'0')=?", (ean,)).fetchone() is not None
+
+
 def _ifood_parcial(corpo, promo=None):
     """PATCH: só barcode e name (obrigatórios) + o que muda (preço, promoção, estoque)."""
     p = {"barcode": corpo["barcode"], "name": corpo["name"]}
@@ -933,7 +948,12 @@ def previa_ifood_item(con, ids, divisor=0.70, modo="post", promo=None, limite=No
         p = con.execute("SELECT * FROM produtos WHERE id=?", (pid,)).fetchone()
         if not p:
             continue
-        corpo, avisos = ifood_item_corpo(p, divisor)
+        ja = ja_no_ifood(con, p)
+        # 'details' (foto, descrição, categoria) só em produto que ainda NÃO está no iFood
+        corpo, avisos = ifood_item_corpo(p, divisor, com_detalhes=(modo in ("post", "reset") and not ja))
+        if modo in ("post", "reset") and ja:
+            avisos.append("já está no iFood: o envio completo pode voltar ao padrão o que não for enviado "
+                          "(foto, descrição); para preço/estoque use 'Atualizar produto'")
         desativar_bloqueia = False
         if modo == "desativar":
             if p["estoque"] is not None and p["estoque"] != 0:
@@ -973,19 +993,23 @@ def previa_ifood_item(con, ids, divisor=0.70, modo="post", promo=None, limite=No
             avisos.append("nada para atualizar (sem preço e sem estoque)")
             bloqueia = True
         cz = (corpo.get("details") or {}).get("categorization") or {}
-        ja = con.execute("SELECT 1 FROM produtos p WHERE p.id=? AND " + _FLAG_IFOOD, (pid,)).fetchone() is not None
-        itens.append({"pid": pid, "nome": p["nome"], "avisos": avisos, "corpo": corpo, "bloqueia": bloqueia,
+        # PATCH altera só o que foi enviado: é o caminho seguro para produto que já está no iFood
+        metodo = "PATCH" if (modo in ("patch", "preco") or (modo in ("atualizar", "desativar") and ja)) else "POST"
+        itens.append({"pid": pid, "nome": p["nome"], "avisos": avisos, "corpo": corpo, "bloqueia": bloqueia, "metodo": metodo,
                       "resumo": {"preco": (corpo.get("prices") or {}).get("price"), "estoque": (corpo.get("inventory") or {}).get("stock"),
                                  "ativo": corpo.get("active"), "imagem": bool((corpo.get("details") or {}).get("imageUrl")),
                                  "departamento": cz.get("department", ""), "categoria": cz.get("category", ""),
                                  "subcategoria": cz.get("subCategory", ""), "ja_no_ifood": ja}})
-    end = {"post": "POST /item/v1.0/ingestion/{loja}?reset=false  (cria ou atualiza tudo)",
+    end = {"post": "POST /item/v1.0/ingestion/{loja}?reset=false  (produto NOVO: nome, preço, estoque, categoria e foto)",
            "patch": "PATCH /item/v1.0/ingestion/{loja}  (só preço, promoção e estoque)",
            "reset": "POST /item/v1.0/ingestion/{loja}?reset=true  (CARGA COMPLETA: substitui o catálogo da loja de teste)",
-           "desativar": "POST /item/v1.0/ingestion/{loja}?reset=false  (DESATIVAR: estoque 0 e produto inativo)",
+           "desativar": "PATCH /item/v1.0/ingestion/{loja}  (DESATIVAR: estoque 0 e produto inativo; POST só se o produto ainda não estiver no iFood)",
            "preco": "PATCH /item/v1.0/ingestion/{loja}  (SÓ O PREÇO)",
-           "atualizar": "POST (com contagem: preço, estoque e ativo) e PATCH (sem contagem: só preço)  /item/v1.0/ingestion/{loja}"}[modo]
-    return {"endereco": end, "modo": modo, "itens": itens, "enviaveis": sum(1 for i in itens if not i["bloqueia"])}
+           "atualizar": "PATCH /item/v1.0/ingestion/{loja} para quem já está no iFood (preço, estoque, ativo) e POST para produto novo"}[modo]
+    return {"endereco": end, "modo": modo, "itens": itens, "enviaveis": sum(1 for i in itens if not i["bloqueia"]),
+            "por_patch": sum(1 for i in itens if not i["bloqueia"] and i["metodo"] == "PATCH"),
+            "por_post": sum(1 for i in itens if not i["bloqueia"] and i["metodo"] == "POST"),
+            "detalhes_enviados": sum(1 for i in itens if not i["bloqueia"] and i["corpo"].get("details"))}
 
 
 def _ifood_loja_teste():
@@ -1035,13 +1059,11 @@ def enviar_ifood_item(con, ids, ambiente="teste", quem="painel", modo="post", pr
     token = ifood_token("real" if real else "teste")
     corpo = [i["corpo"] for i in itens]
     base_url = f"/item/v1.0/ingestion/{loja}"
-    if modo == "atualizar":        # quem tem contagem (ativo/estoque) vai por POST; quem não tem, só o preço, por PATCH
-        grupos = [("POST", base_url + "?reset=false", [c for c in corpo if "active" in c]),
-                  ("PATCH", base_url, [c for c in corpo if "active" not in c])]
-    elif modo in ("patch", "preco"):
-        grupos = [("PATCH", base_url, corpo)]
-    else:
-        grupos = [("POST", base_url + f"?reset={'true' if modo == 'reset' else 'false'}", corpo)]
+    if modo == "reset":
+        grupos = [("POST", base_url + "?reset=true", corpo)]
+    else:                          # cada item vai pelo método que a prévia decidiu: PATCH quando já está no iFood
+        grupos = [("PATCH", base_url, [i["corpo"] for i in itens if i["metodo"] == "PATCH"]),
+                  ("POST", base_url + "?reset=false", [i["corpo"] for i in itens if i["metodo"] == "POST"])]
     respostas, codigos = [], []
     for metodo, caminho, parte in grupos:
         if not parte:

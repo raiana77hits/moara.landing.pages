@@ -32,12 +32,12 @@ Endpoint usado: `POST` e `PATCH /item/v1.0/ingestion/{loja}` (API de Item, módu
 | `active` | estoque > 0 | ✅ |
 | `inventory.stock` | estoque estimado ou contado | ✅ |
 | `prices.price` | preço oficial ÷ 0,70 | ✅ |
-| `details.description` | **repete o nome** | ❓ nunca verificado se o iFood publica |
-| `details.imageUrl` | URL da foto da Nuvemshop | ❓ o nome do campo não consta na documentação |
-| `details.unit`, `details.categorization` | enviados | ❓ não verificado |
+| `details.description` | **não é mais enviado** (antes repetia o nome) | ✅ corrigido em 4/12 |
+| `details.imageUrl` | só em produto que ainda **não** está no iFood | ✅ corrigido em 4/12 |
+| `details.unit`, `details.categorization` | só em produto que ainda **não** está no iFood | ✅ corrigido em 4/12 |
 | `promotionPrice`, `scalePrices`, `multiple`, `channels` | não usamos | disponíveis na API |
 
-Os envios reais feitos até agora foram de preço, estoque e ativo/inativo. O corpo com `details` (descrição, imagem, categoria) **nunca foi validado na loja real**.
+Os envios reais feitos até agora foram de preço, estoque e ativo/inativo. O corpo com `details` (descrição, imagem, categoria) **nunca foi validado na loja real** — e, desde 4/12, só sai em produto que ainda não existe no catálogo do iFood (ver seção 13).
 
 ## 3. O que a documentação oficial diz (API de Item)
 📄 Campos do corpo: `barcode` (obrigatório), `name`, `plu`, `active`, `details`, `prices`, `scalePrices`, `inventory`, `multiple`, `channels`.
@@ -117,3 +117,16 @@ Fonte: relatório de leitura do portal (somente leitura, nada alterado).
 **Risco no painel:** `ifood_item_corpo` (painel.py) manda `details` em todo POST, com `description` igual ao nome e `imageUrl` só se houver foto na Nuvemshop. Pode sobrescrever/apagar foto e descrição já existentes no iFood (compatível com "Detalhes do Produto foi alterado para ''" no histórico; não confirmado).
 
 **Proposta (aguarda aprovação):** não enviar `details` no dia a dia; usar PATCH de preço/estoque/ativo para itens existentes; abrir chamado de validação antes de qualquer piloto de imagem/descrição.
+
+---
+## 13. Correção aplicada (4/12/2026, aprovada pela dona): o painel não mexe mais em foto e descrição
+Mudanças em `painel.py` e `static/index.html` (nenhum envio foi feito ao iFood):
+
+1. **`details` nunca mais no dia a dia.** `ifood_item_corpo` passou a receber `com_detalhes` (padrão `False`). Só monta `details` (foto, unidade, categoria) para produto que **ainda não está** no catálogo do iFood, nos modos "Enviar o produto completo" e "Carga completa".
+2. **`details.description` saiu de vez.** Antes repetia o nome do produto, o que sujava o catálogo e podia sobrescrever uma descrição boa. A descrição voltará na fase 3, com texto próprio e revisado.
+3. **PATCH para quem já está no iFood.** A prévia decide o método item por item: produto já no catálogo vai por `PATCH` (altera só o que é enviado) nos modos "Atualizar produto" e "Zerar e desativar"; `POST` fica para produto novo e para a carga completa da loja de teste. Antes "Zerar e desativar" ia por POST **com `details`** — a explicação mais provável para "Detalhes do Produto foi alterado para ''" nos ~300 itens desativados.
+4. **Como o painel sabe se o produto já está no iFood** (`ja_no_ifood`): canal `ifood`, histórico de envio à loja real, ou presença na exportação do portal (`ifood_catalogo`, comparando o EAN sem zeros à esquerda).
+5. **Aviso na tela** quando um produto que já está no iFood for num POST, e nota de que foto, descrição e categoria não vão naquele envio. Os campos de departamento/categoria só aparecem quando os detalhes realmente são enviados.
+6. **A prévia passou a informar** quantos itens vão por PATCH, quantos por POST e quantos levam `details` (`por_patch`, `por_post`, `detalhes_enviados`).
+
+**A confirmar na loja real (ainda não verificado):** se o iFood aceita `active` dentro do `PATCH`. A documentação lista `active` entre os campos do corpo, mas não confirma para o PATCH. Por isso o **primeiro envio depois desta mudança deve ser de 1 produto só** (modo "Zerar e desativar" num item já desativado, ou "Atualizar produto" num item de estoque conhecido), conferindo no portal antes de seguir em lote. Se o iFood recusar, nada é aplicado (a resposta vem com erro e o backup fica em `backups/`).

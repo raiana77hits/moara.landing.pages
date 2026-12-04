@@ -1,5 +1,5 @@
 # Relatório de continuidade — Casa de Embalagens Cangaíba
-Atualizado em 4/12/2026. Para continuar em outra sessão: cole este arquivo no início da conversa.
+Atualizado em 4/12/2026 (segunda sessão do dia: correção do `details` do iFood). Para continuar em outra sessão: cole este arquivo no início da conversa.
 Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos ou escritos no chat).
 
 ## 1. Como trabalhar com a dona do projeto
@@ -44,11 +44,20 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 - Não está documentado que o iFood ignore foto/descrição de item que já existe no catálogo global (continua suposição).
 - POST = envio completo (omitido volta ao padrão, null apaga). PATCH altera só o enviado.
 - Limites: 25% do catálogo por 30–35 min; carga completa (reset) 1x/dia; item inativo/preço zero sem atualização por 15 dias é removido.
-- **Risco no nosso código:** `ifood_item_corpo` (painel.py ~linha 747) manda `details` em todo POST: `description` = nome, `imageUrl` só se a Nuvemshop tiver foto. Pode sobrescrever/apagar foto e descrição já existentes no iFood. Compatível com "Detalhes do Produto foi alterado para ''" no histórico (não confirmado).
+- **Risco no nosso código (CORRIGIDO em 4/12, com aprovação dela):** `ifood_item_corpo` mandava `details` em todo POST (`description` = nome, `imageUrl` quando a Nuvemshop tinha foto), inclusive no modo "Zerar e desativar". Era a explicação mais provável para "Detalhes do Produto foi alterado para ''" no histórico. Ver seção 4b.
+
+## 4b. Correção aplicada em 4/12 (nada foi enviado ao iFood)
+Arquivos: `painel-estoque/painel.py`, `painel-estoque/static/index.html`, detalhes na seção 13 do `DIAGNOSTICO-CATALOGO-IFOOD.md`.
+- `details` (foto, unidade, categoria) só vai em produto que **ainda não está** no catálogo do iFood; `description` não é mais enviado (antes repetia o nome).
+- Produto que já está no iFood vai por **PATCH** nos modos "Atualizar produto" e "Zerar e desativar" (PATCH altera só o que é enviado). POST fica para produto novo e para a carga completa da loja de teste.
+- `ja_no_ifood()`: canal `ifood`, histórico de envio real ou presença na exportação do portal (EAN sem zeros à esquerda).
+- Tela: aviso quando um produto já no iFood for por POST; nota de que foto/descrição/categoria não vão; campos de categoria só aparecem quando os detalhes realmente são enviados. A prévia conta `por_patch`, `por_post` e `detalhes_enviados`.
+- Testado com banco temporário (todos os modos; nenhum item já existente leva `details`, e desativar/atualizar vão por PATCH).
+- **Falta confirmar na loja real:** se o iFood aceita `active` no PATCH. Primeiro envio depois da mudança: **1 produto só**, conferindo no portal.
 
 ## 5. Onde paramos / pendências
 **Aguardando resposta dela**
-1. Posso mudar o painel para **não mandar `details` no dia a dia** (só preço, estoque, ativo; PATCH para itens existentes)?
+1. ~~Mudar o painel para não mandar `details` no dia a dia~~ — **aprovado e feito em 4/12** (seção 4b).
 2. Posso começar a fase 1 (área de qualidade + nomes comerciais), sem enviar nada ao iFood?
 3. Para os 1.048 itens sem foto: ela tem fotos ou catálogos de fornecedores?
 4. Onde está o código do painel da Vibe Petz com API (só vimos resumos de sessões)?
