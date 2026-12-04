@@ -1412,7 +1412,7 @@ async function abrirIfoodApi(){
   $("#difa").onclick = e => {
     const b = e.target.closest("button[data-l]");
     if(b){
-      const modo = {preco_ifood: "atualizar", zerados: "atualizar", nao_contados: "desativar"}[b.dataset.l];     // já deixa o modo certo escolhido
+      const modo = {preco_ifood: "atualizar", zerados: "atualizar", nao_contados: "desativar", contados_fora_venda: "atualizar"}[b.dataset.l];     // já deixa o modo certo escolhido
       if(modo){ const rd = document.querySelector(`input[name=if-modo][value=${modo}]`); if(rd) rd.checked = true; }
       carregarLista(b.dataset.l);
     }

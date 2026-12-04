@@ -856,6 +856,8 @@ def listas_ifood(con=None):
         "site_sem_ifood": ("Estão no site e não estão no iFood", f"{_FLAG_SITE} AND NOT {_FLAG_IFOOD}"),
         "ifood_sem_99": ("Estão no iFood e não estão na 99Food", f"{_FLAG_IFOOD} AND NOT {_FLAG_99}"),
         "sem_ifood": ("Não estão no iFood (qualquer origem)", f"NOT {_FLAG_IFOOD}"),
+        "contados_fora_venda": ("Contados com estoque e NÃO vendendo no iFood: ativar",
+                                "p.estoque > 0 AND NOT EXISTS (SELECT 1 FROM canais c WHERE c.produto_id=p.id AND c.canal='ifood' AND c.vendendo=1)"),
         "zerados": ("Estoque zero: desativar no iFood", f"p.estoque = 0 AND {_FLAG_IFOOD}"),
         "nao_contados": ("NÃO contados e no iFood: zerar e desativar", f"p.estoque IS NULL AND {_FLAG_IFOOD}"),
         "preco_ifood": ("Preço ou estoque diferente do iFood",
