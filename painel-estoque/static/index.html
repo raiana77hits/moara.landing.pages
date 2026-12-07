@@ -400,13 +400,11 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 
       <div class="bloco ferramentas">
         <h2>Ferramentas</h2>
-        <button class="btn-lista" id="b-nuv2"><span class="ic">🛒</span>Nuvemshop (site): tudo em um lugar</button>
-        <button class="btn-lista" id="b-ifood2"><span class="ic">🍔</span>Planilhas dos apps (iFood e 99)</button>
+        <button class="btn-lista" id="b-nuv2"><span class="ic">🛒</span>Nuvemshop (API)</button>
+        <button class="btn-lista" id="b-dados2"><span class="ic">📊</span>Cruzamento, notas e planilhas</button>
         <a class="btn-lista" href="/prioridades"><span class="ic">🚦</span>Prioridades: o que contar e comprar</a>
-        <button class="btn-lista" id="b-ifa"><span class="ic">🍔</span>iFood (API): conectar e testar</button>
-        <button class="btn-lista" id="b-n99"><span class="ic">🟡</span>99Food (API): só prévia</button>
-        <button class="btn-lista" id="b-mov2"><span class="ic">🧾</span>Notas e vendas (estoque estimado)</button>
-        <button class="btn-lista" id="b-cruz"><span class="ic">🔀</span>Cruzamento de dados (preços)</button>
+        <button class="btn-lista" id="b-ifa"><span class="ic">🍔</span>iFood (API)</button>
+        <button class="btn-lista" id="b-n99"><span class="ic">🟡</span>99Food (API)</button>
         <button class="btn-lista" id="b-imp2"><span class="ic">🔄</span>Atualizar dados</button>
         <a class="btn-lista" id="b-exp2" href="#"><span class="ic">📄</span>Baixar lista (CSV)</a>
         <a class="btn-lista" id="b-zip" href="/api/fotos.zip"><span class="ic">🖼️</span><span id="t-zip">Baixar fotos tiradas</span></a>
@@ -456,7 +454,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <dialog id="difa">
-  <div class="topo"><h3>iFood (API): conectar e testar</h3><button id="if-x">Fechar</button></div>
+  <div class="topo"><h3>iFood (API)</h3><button id="if-x">Fechar</button></div>
   <div class="corpo imp" id="if-corpo"></div>
 </dialog>
 
@@ -490,8 +488,17 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
   <div class="corpo imp" id="ip-corpo"></div>
 </dialog>
 
+<dialog id="ddados">
+  <div class="topo"><h3>Cruzamento, notas e planilhas</h3><button id="dd-x">Fechar</button></div>
+  <div class="corpo imp" id="dd-corpo">
+    <section><button id="b-cruz">Cruzamento de dados (preços)</button>
+      <button id="b-mov2">Notas e vendas (estoque estimado)</button>
+      <button id="b-ifood2">Planilhas dos apps (iFood e 99)</button></section>
+  </div>
+</dialog>
+
 <dialog id="dnuv">
-  <div class="topo"><h3>Nuvemshop (site)</h3><button id="nv-x">Fechar</button></div>
+  <div class="topo"><h3>Nuvemshop (API)</h3><button id="nv-x">Fechar</button></div>
   <div class="corpo imp" id="nv-corpo">
     <section><b>1. Ler a loja</b><p>Traz do site o que está publicado, oculto e o estoque.</p>
       <button id="b-imp3">Atualizar dados da Nuvemshop</button></section>
@@ -912,7 +919,7 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "9.10";
+const BUILD = "9.11";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
@@ -1695,6 +1702,9 @@ function acompanharPublicar(verbo){
 
 
 /* ------------------------------------------------ Nuvemshop: hub + ocultar */
+$("#b-dados2").onclick = () => $("#ddados").showModal();
+$("#dd-x").onclick = () => $("#ddados").close();
+$("#ddados").addEventListener("click", e => { if(e.target.closest("#dd-corpo button")) $("#ddados").close(); });
 $("#b-nuv2").onclick = () => $("#dnuv").showModal();
 $("#nv-x").onclick = () => $("#dnuv").close();
 $("#dnuv").addEventListener("click", e => { if(e.target.closest("#nv-corpo button")) $("#dnuv").close(); });
