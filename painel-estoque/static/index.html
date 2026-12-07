@@ -919,7 +919,7 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "9.11";
+const BUILD = "9.12";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
@@ -1713,6 +1713,9 @@ const oc = {sel:new Set(), ultimo:""};
 $("#b-ocu2").onclick = () => abrirOcultar();
 $("#o-x").onclick = () => { $("#docu").close(); carregarResumo(); carregar(); };
 async function abrirOcultar(){
+  try{ await abrirOcultar2(); }catch(e){ $("#o-corpo").innerHTML = `<div class="erro-msg">Erro: ${String(e && e.message || e)}</div>`; }
+}
+async function abrirOcultar2(){
   $("#docu").showModal(); const c = $("#o-corpo");
   const r = await api("/api/resumo");
   if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Use o botão “Enviar para as lojas”.</p></section>`; return; }

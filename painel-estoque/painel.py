@@ -1746,7 +1746,7 @@ def previa_ocultar(con):
             mantidos += 1
         else:
             try:
-                itens.append({"pid": r["pid"], "nome": r["nome"] or "(sem nome)", "sku": r["sku"],
+                itens.append({"pid": r["pid"], "nome": str(r["nome"] or "(sem nome)"), "sku": str(r["sku"] or ""),
                               "prod_site": int(r["prod_site"])})
             except (TypeError, ValueError):
                 continue
