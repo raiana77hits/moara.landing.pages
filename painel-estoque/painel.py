@@ -55,7 +55,7 @@ STATIC = os.path.join(BASE, "static")
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or "8765")
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "11"     # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "12"     # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = ("nuvemshop", "ifood", "99food")
 
@@ -1714,6 +1714,123 @@ def desfazer_publicar(arquivo, quem, progresso):
         progresso(f"Ocultando {n} de {len(linhas)}…")
         try:
             _nuvem(cfg, "PUT", f"/products/{int(l['produto_site'])}", {"published": False})
+            feitos += 1
+        except RuntimeError as e:
+            falharam.append(f"{l['nome']}: {e}")
+        time.sleep(0.6)
+    if not falharam:
+        os.replace(os.path.join(backups_dir(), arquivo), os.path.join(backups_dir(), arquivo[:-4] + ".desfeito.csv"))
+    con = conectar()
+    try:
+        progresso("Relendo a loja…")
+        sync_nuvemshop(con)
+    finally:
+        con.close()
+    return {"gravados": feitos, "pulados": 0, "falharam": falharam[:10], "backup": None}
+
+
+# ------------------------------------------------ ocultar produtos do site (Nuvemshop)
+
+MAX_OCULTAR = 200
+
+
+def previa_ocultar(con):
+    """Produtos PUBLICADOS no site que NÃO foram contados à mão. Não altera nada."""
+    itens, mantidos = [], 0
+    for r in con.execute(
+            "SELECT k.id_externo prod_site, MIN(p.id) pid, MIN(COALESCE(p.nome, k.nome)) nome, MIN(p.sku) sku, "
+            "MAX(CASE WHEN p.estoque IS NOT NULL THEN 1 ELSE 0 END) contado "
+            "FROM canais k LEFT JOIN produtos p ON p.id=k.produto_id "
+            "WHERE k.canal='nuvemshop' AND k.status='Publicado' GROUP BY k.id_externo ORDER BY nome"):
+        if r["contado"]:
+            mantidos += 1
+        else:
+            try:
+                itens.append({"pid": r["pid"], "nome": r["nome"] or "(sem nome)", "sku": r["sku"],
+                              "prod_site": int(r["prod_site"])})
+            except (TypeError, ValueError):
+                continue
+    return {"para_ocultar": len(itens), "mantidos": mantidos, "limite": MAX_OCULTAR, "itens": itens}
+
+
+def _salvar_backup_ocultar(linhas):
+    os.makedirs(backups_dir(), exist_ok=True)
+    nome = f"ocultar_{datetime.now():%Y%m%d_%H%M%S}.csv"
+    with open(os.path.join(backups_dir(), nome), "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["produto_site", "sku", "nome"])
+        w.writerows(linhas)
+    return nome
+
+
+def listar_backups_ocultar():
+    if not os.path.isdir(backups_dir()):
+        return []
+    saida = []
+    for nome in sorted(os.listdir(backups_dir()), reverse=True):
+        if nome.startswith("ocultar_") and nome.endswith(".csv") and not nome.endswith(".desfeito.csv"):
+            caminho = os.path.join(backups_dir(), nome)
+            with open(caminho, encoding="utf-8-sig") as f:
+                qtd = max(0, sum(1 for _ in f) - 1)
+            saida.append({"arquivo": nome, "itens": qtd, "quando": datetime.fromtimestamp(
+                os.path.getmtime(caminho)).strftime("%Y-%m-%d %H:%M")})
+    return saida
+
+
+def aplicar_ocultar(ids, quem, progresso):
+    """Oculta no site (published=False) produtos não contados. Backup antes; dá para desfazer."""
+    cfg = _exigir_nuvemshop()
+    quer = {int(i) for i in ids}
+    if not quer:
+        raise RuntimeError("Nada para ocultar.")
+    if len(quer) > MAX_OCULTAR:
+        raise RuntimeError(f"Por segurança, oculte no máximo {MAX_OCULTAR} por vez.")
+    con = conectar()
+    try:
+        progresso("Lendo a loja para conferir o estado atual…")
+        sync_nuvemshop(con)
+        plano = {i["prod_site"]: i for i in previa_ocultar(con)["itens"]}
+        escolhidos = [plano[p] for p in quer if p in plano]
+        pulados = len(quer) - len(escolhidos)
+        # backup ANTES de mexer: se algo falhar no meio, dá para desfazer
+        backup = _salvar_backup_ocultar([[i["prod_site"], i["sku"] or "", i["nome"]] for i in escolhidos]) if escolhidos else None
+        feitos, falharam = [], []
+        for n, i in enumerate(sorted(escolhidos, key=lambda x: x["nome"]), 1):
+            progresso(f"Ocultando {n} de {len(escolhidos)}: {i['nome'][:40]}")
+            try:
+                _nuvem(cfg, "PUT", f"/products/{i['prod_site']}", {"published": False})
+                feitos.append(i)
+            except Exception as e:  # noqa: BLE001
+                falharam.append(f"{i['nome']}: {e}")
+            time.sleep(0.6)
+        progresso("Conferindo na loja o que foi ocultado…")
+        sync_nuvemshop(con)
+        ok = 0
+        for i in feitos:
+            if _status_site(con, i["prod_site"]) == "Oculto":
+                ok += 1
+                if i["pid"]:
+                    con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                                (i["pid"], agora(), "ocultado no site", "publicado", "oculto", quem or "painel"))
+            else:
+                falharam.append(f"{i['nome']}: a loja não mostra como oculto")
+        con.commit()
+        return {"gravados": ok, "pulados": pulados, "falharam": falharam[:10], "backup": backup}
+    finally:
+        con.close()
+
+
+def desfazer_ocultar(arquivo, quem, progresso):
+    cfg = _exigir_nuvemshop()
+    if arquivo not in {b["arquivo"] for b in listar_backups_ocultar()}:
+        raise RuntimeError("Backup não encontrado.")
+    with open(os.path.join(backups_dir(), arquivo), encoding="utf-8-sig", newline="") as f:
+        linhas = list(csv.DictReader(f))
+    feitos, falharam = 0, []
+    for n, l in enumerate(linhas, 1):
+        progresso(f"Publicando de novo {n} de {len(linhas)}…")
+        try:
+            _nuvem(cfg, "PUT", f"/products/{int(l['produto_site'])}", {"published": True})
             feitos += 1
         except RuntimeError as e:
             falharam.append(f"{l['nome']}: {e}")
@@ -4524,6 +4641,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"itens": listar_backups_cadastrar()})
             if u.path == "/api/nuvemshop/publicar/previa":
                 return self._json(previa_publicar(con, qs.get("dia", "")))
+            if u.path == "/api/nuvemshop/ocultar/previa":
+                return self._json(previa_ocultar(con))
+            if u.path == "/api/nuvemshop/ocultar/backups":
+                return self._json({"itens": listar_backups_ocultar()})
             if u.path == "/api/nuvemshop/publicar/backups":
                 return self._json({"itens": listar_backups_publicar()})
             if u.path == "/api/nuvemshop/fotos/previa":
@@ -4679,6 +4800,16 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/nuvemshop/cadastrar/desfazer":
                 d = json.loads(self._corpo() or b"{}")
                 _tarefa(desfazer_cadastrar, str(d.get("arquivo") or ""), (d.get("quem") or "painel")[:40])
+                return self._json({"ok": True})
+            if u.path == "/api/nuvemshop/ocultar/aplicar":
+                d = json.loads(self._corpo() or b"{}")
+                if str(d.get("confirma") or "").strip().upper() != "OCULTAR":
+                    return self._json({"erro": "Digite OCULTAR para confirmar."}, 400)
+                _tarefa(aplicar_ocultar, d.get("ids") or [], (d.get("quem") or "painel")[:40])
+                return self._json({"ok": True})
+            if u.path == "/api/nuvemshop/ocultar/desfazer":
+                d = json.loads(self._corpo() or b"{}")
+                _tarefa(desfazer_ocultar, str(d.get("arquivo") or ""), (d.get("quem") or "painel")[:40])
                 return self._json({"ok": True})
             if u.path == "/api/nuvemshop/publicar/aplicar":
                 d = json.loads(self._corpo() or b"{}")

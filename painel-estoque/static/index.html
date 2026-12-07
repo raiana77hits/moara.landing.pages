@@ -400,12 +400,8 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 
       <div class="bloco ferramentas">
         <h2>Ferramentas</h2>
-        <button class="btn-lista" id="b-sync2"><span class="ic">🚚</span>Enviar estoque para a Nuvemshop</button>
-        <button class="btn-lista" id="b-cad2"><span class="ic">🆕</span>Cadastrar produtos novos no site</button>
+        <button class="btn-lista" id="b-nuv2"><span class="ic">🛒</span>Nuvemshop (site): tudo em um lugar</button>
         <button class="btn-lista" id="b-ifood2"><span class="ic">🍔</span>Planilhas dos apps (iFood e 99)</button>
-        <button class="btn-lista" id="b-pub2"><span class="ic">🟢</span>Publicar produtos no site</button>
-        <button class="btn-lista" id="b-foto2"><span class="ic">📷</span>Enviar fotos para a Nuvemshop</button>
-        <button class="btn-lista" id="b-org2"><span class="ic">🗂️</span>Organizar categorias dos produtos</button>
         <a class="btn-lista" href="/prioridades"><span class="ic">🚦</span>Prioridades: o que contar e comprar</a>
         <button class="btn-lista" id="b-ifa"><span class="ic">🍔</span>iFood (API): conectar e testar</button>
         <button class="btn-lista" id="b-n99"><span class="ic">🟡</span>99Food (API): só prévia</button>
@@ -494,6 +490,28 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
   <div class="corpo imp" id="ip-corpo"></div>
 </dialog>
 
+<dialog id="dnuv">
+  <div class="topo"><h3>Nuvemshop (site)</h3><button id="nv-x">Fechar</button></div>
+  <div class="corpo imp" id="nv-corpo">
+    <section><b>1. Ler a loja</b><p>Traz do site o que está publicado, oculto e o estoque.</p>
+      <button id="b-imp3">Atualizar dados da Nuvemshop</button></section>
+    <section><b>2. Estoque</b>
+      <button id="b-sync2">Enviar estoque para a Nuvemshop</button></section>
+    <section><b>3. Produtos</b>
+      <button id="b-cad2">Cadastrar produtos novos no site</button>
+      <button id="b-foto2">Enviar fotos para a Nuvemshop</button>
+      <button id="b-org2">Organizar categorias dos produtos</button></section>
+    <section><b>4. Mostrar ou esconder no site</b>
+      <button id="b-pub2">Publicar (mostrar) produtos contados</button>
+      <button id="b-ocu2">Ocultar (esconder) produtos NÃO contados</button></section>
+  </div>
+</dialog>
+
+<dialog id="docu">
+  <div class="topo"><h3>Ocultar produtos não contados</h3><button id="o-x">Fechar</button></div>
+  <div class="corpo imp" id="o-corpo"></div>
+</dialog>
+
 <dialog id="dpub">
   <div class="topo"><h3>Publicar produtos no site</h3><button id="p-x">Fechar</button></div>
   <div class="corpo imp" id="p-corpo"></div>
@@ -540,7 +558,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "11";
+const VERSAO = "12";
 const $ = s => document.querySelector(s);
 const est = {q:"", filtro:"todos", grupo:"", pagina:1, total:0};
 let RESUMO = null;
@@ -894,7 +912,7 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "9.9";
+const BUILD = "9.10";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
@@ -1672,6 +1690,80 @@ function acompanharPublicar(verbo){
     const r = s.resultado || {};
     pu.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} produto${r.gravados === 1 ? "" : "s"} ${verbo}${r.gravados === 1 ? "" : "s"}${r.pulados ? " · " + num(r.pulados) + " pulado(s) (mudaram desde a prévia)" : ""}.${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Não deu certo: " + esc(r.falharam.join("; ")) : ""}</div>`;
     abrirPublicar(pu.dia);
+  }, 1500);
+}
+
+
+/* ------------------------------------------------ Nuvemshop: hub + ocultar */
+$("#b-nuv2").onclick = () => $("#dnuv").showModal();
+$("#nv-x").onclick = () => $("#dnuv").close();
+$("#dnuv").addEventListener("click", e => { if(e.target.closest("#nv-corpo button")) $("#dnuv").close(); });
+$("#b-imp3").onclick = () => abrirImportar();
+const oc = {sel:new Set(), ultimo:""};
+$("#b-ocu2").onclick = () => abrirOcultar();
+$("#o-x").onclick = () => { $("#docu").close(); carregarResumo(); carregar(); };
+async function abrirOcultar(){
+  $("#docu").showModal(); const c = $("#o-corpo");
+  const r = await api("/api/resumo");
+  if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Use o botão “Enviar para as lojas”.</p></section>`; return; }
+  let p, bk;
+  try{ p = await api("/api/nuvemshop/ocultar/previa"); bk = await api("/api/nuvemshop/ocultar/backups"); }
+  catch(e){ c.innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; return; }
+  const it = p.itens, lim = p.limite;
+  oc.sel = new Set(it.slice(0, lim).map(i => i.prod_site));
+  c.innerHTML = `<section><b>Prévia: nada foi ocultado ainda</b>
+    <p><b>${num(p.para_ocultar)}</b> produtos estão publicados no site e <b>não foram contados</b>.</p>
+    <p><b>${num(p.mantidos)}</b> publicados já foram contados e <b>continuam no site</b>.</p>
+    ${it.length ? `<p>Máximo ${lim} por vez. Depois de ocultar, é só abrir de novo e ocultar o próximo lote. <b>Para começar, desmarque tudo e deixe só 2 ou 3.</b></p>
+    <div class="sel-barra"><button id="o-todos">Marcar todos (até ${lim})</button><button id="o-nenhum">Desmarcar todos</button><span id="o-cont"></span></div>
+    <input type="search" class="busca-lista" data-lista="#o-lista" placeholder="Buscar produto nesta lista" aria-label="Buscar nesta lista">
+    <div class="lista-prev" id="o-lista">${it.map(i => `<label class="pv"><input type="checkbox" data-p="${i.prod_site}" ${oc.sel.has(i.prod_site) ? "checked" : ""}><span><b>${esc(i.nome)}</b><br><small>${esc(i.sku || "")}</small></span></label>`).join("")}</div>
+    <p>Para confirmar, digite <b>OCULTAR</b>:</p><input id="o-conf" autocomplete="off" placeholder="OCULTAR">
+    <button class="pri" id="o-go"></button>` : "<p>Nada para ocultar. 👍</p>"}</section>
+    <div id="o-andamento" role="status"></div>
+    <section><b>Desfazer</b>${bk.itens.length ? bk.itens.slice(0, 5).map(b => `<div class="bk"><span>${data(b.quando)} · ${b.itens} produtos</span><button data-obk="${esc(b.arquivo)}">Mostrar de novo no site</button></div>`).join("") : "<p>Nenhuma ocultação para desfazer.</p>"}</section>`;
+  if(oc.ultimo) $("#o-andamento").innerHTML = oc.ultimo;
+  c.querySelectorAll("[data-obk]").forEach(b => b.onclick = () => desfazerOcultar(b.dataset.obk));
+  if(!it.length) return;
+  const atualizar = () => {
+    const n = oc.sel.size, g = $("#o-go");
+    $("#o-cont").textContent = `${n} marcado${n === 1 ? "" : "s"}`;
+    g.textContent = `Ocultar ${n} produto${n === 1 ? "" : "s"} do site`;
+    g.disabled = n === 0 || n > lim || $("#o-conf").value.trim().toUpperCase() !== "OCULTAR";
+    c.querySelectorAll("#o-lista input").forEach(x => x.checked = oc.sel.has(+x.dataset.p));
+  };
+  $("#o-lista").addEventListener("change", e => { const x = e.target.closest("input[data-p]"); if(!x) return; x.checked ? oc.sel.add(+x.dataset.p) : oc.sel.delete(+x.dataset.p); atualizar(); });
+  $("#o-conf").oninput = atualizar;
+  $("#o-todos").onclick = () => { oc.sel = new Set(visiveis("#o-lista").slice(0, lim)); atualizar(); };
+  $("#o-nenhum").onclick = () => { oc.sel.clear(); atualizar(); };
+  $("#o-go").onclick = async () => {
+    const n = oc.sel.size;
+    if(!confirm(`Vou ocultar ${n} produto${n === 1 ? "" : "s"} no site. Os clientes deixam de ver. Fica um backup e dá para desfazer. Confirmar?`)) return;
+    oc.ultimo = ""; $("#o-go").disabled = true;
+    try{
+      await api("/api/nuvemshop/ocultar/aplicar", {method:"POST", body:JSON.stringify({ids:[...oc.sel], confirma:$("#o-conf").value, quem:quemContando()})});
+      acompanharOcultar("ocultado");
+    }catch(e){ $("#o-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
+  };
+  atualizar();
+}
+async function desfazerOcultar(arquivo){
+  if(!confirm("Vou mostrar de novo no site os produtos desse lote. Confirmar?")) return;
+  oc.ultimo = "";
+  try{
+    await api("/api/nuvemshop/ocultar/desfazer", {method:"POST", body:JSON.stringify({arquivo, quem:quemContando()})});
+    acompanharOcultar("publicado");
+  }catch(e){ $("#o-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
+}
+function acompanharOcultar(verbo){
+  const iv = setInterval(async () => {
+    const s = await api("/api/tarefa");
+    if(s.rodando){ $("#o-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}</div>`; return; }
+    clearInterval(iv);
+    if(s.erro){ $("#o-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
+    const r = s.resultado || {};
+    oc.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} produto(s) ${verbo}(s).${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Não deu certo: " + esc(r.falharam.join(" | ")) : ""}</div>`;
+    abrirOcultar();
   }, 1500);
 }
 
