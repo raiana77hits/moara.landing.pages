@@ -2955,6 +2955,28 @@ def _chaves_ean(v):
     return chaves
 
 
+def _cat99_nova(c):
+    """Troca a categoria antiga (30 nomes) pelas 14 categorias novas criadas na 99. Desconhecida fica como está."""
+    try:
+        with open(os.path.join(STATIC, "n99_categorias_map.json"), encoding="utf-8") as f:
+            mapa = json.load(f)
+    except (OSError, ValueError):
+        mapa = {}
+    c = (c or "").strip()
+    return mapa.get(c, c)
+
+
+def _treino_99(cat99):
+    """Exemplos nome → categoria nova: os itens do catálogo da 99 + a lista que acompanha o painel."""
+    saida = [(r["nome"], _cat99_nova(r["categoria"])) for r in cat99 if r["categoria"]]
+    try:
+        with open(os.path.join(STATIC, "n99_treino.csv"), encoding="utf-8", newline="") as f:
+            saida += [(l["nome"], l["categoria"]) for l in csv.DictReader(f)]
+    except OSError:
+        pass
+    return saida
+
+
 def _classificar_nome(treino, nome):
     """Categoria da 99 por semelhança de nome com os itens que já estão lá."""
     tok_cat, tok_tot = collections.defaultdict(collections.Counter), collections.Counter()
@@ -3022,7 +3044,7 @@ def plano_99(con, divisor=0.70, zerar_nao_contados=False):
             atualizar += not linha["zerou"]
         else:
             sem_mudar += 1
-    treino = [(r["nome"], r["categoria"]) for r in cat99 if r["categoria"]]
+    treino = _treino_99([r for r in cat99 if r["categoria"]])
     novos = []
     for i in planilha_ifood(con, divisor)["itens"]:
         if _chaves_ean(i["ean"]) & vistos:
@@ -3076,7 +3098,7 @@ def xlsx_99_editar(plano, teste=False):
     itens = plano["editar"][:5] if teste else plano["editar"]
     if len(itens) > MAX_99:
         raise ValueError("A 99 aceita até %d itens por planilha." % MAX_99)
-    linhas = [[r["id"], r["ean"], r["nome"], r["descricao"], r["id_ext"], _preco_99(r), r["qtd"], r["categoria"],
+    linhas = [[r["id"], r["ean"], r["nome"], r["descricao"], r["id_ext"], _preco_99(r), r["qtd"], _cat99_nova(r["categoria"]),
                r["disp"], r["tags"], r["peso"], r["volume"], r["armaz"], r["embal"]] for r in itens]
     return _xlsx_preencher(MODELO_99_EDITAR, linhas, 14, True)
 

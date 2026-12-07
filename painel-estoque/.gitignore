@@ -7,3 +7,4 @@ dados/
 __pycache__/
 fotos/
 backups/
+!static/n99_treino.csv
