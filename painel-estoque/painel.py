@@ -2955,15 +2955,19 @@ def _chaves_ean(v):
     return chaves
 
 
+_MAPA_CAT99 = {}
+
+
 def _cat99_nova(c):
     """Troca a categoria antiga (30 nomes) pelas 14 categorias novas criadas na 99. Desconhecida fica como está."""
-    try:
-        with open(os.path.join(STATIC, "n99_categorias_map.json"), encoding="utf-8") as f:
-            mapa = json.load(f)
-    except (OSError, ValueError):
-        mapa = {}
+    if not _MAPA_CAT99:
+        try:
+            with open(os.path.join(STATIC, "n99_categorias_map.json"), encoding="utf-8") as f:
+                _MAPA_CAT99.update(json.load(f))
+        except (OSError, ValueError):
+            _MAPA_CAT99["_"] = "_"
     c = (c or "").strip()
-    return mapa.get(c, c)
+    return _MAPA_CAT99.get(c, c)
 
 
 def _treino_99(cat99):
@@ -2977,13 +2981,20 @@ def _treino_99(cat99):
     return saida
 
 
+_CACHE_TREINO = {}
+
+
 def _classificar_nome(treino, nome):
     """Categoria da 99 por semelhança de nome com os itens que já estão lá."""
-    tok_cat, tok_tot = collections.defaultdict(collections.Counter), collections.Counter()
-    for n, c in treino:
-        for t in _tokens_cat(n):
-            tok_cat[t][c] += 1
-            tok_tot[t] += 1
+    chave = id(treino)
+    if _CACHE_TREINO.get("chave") != (chave, len(treino)):
+        tok_cat, tok_tot = collections.defaultdict(collections.Counter), collections.Counter()
+        for n, c in treino:
+            for t in _tokens_cat(n):
+                tok_cat[t][c] += 1
+                tok_tot[t] += 1
+        _CACHE_TREINO.update(chave=(chave, len(treino)), tok_cat=tok_cat, tok_tot=tok_tot)
+    tok_cat, tok_tot = _CACHE_TREINO["tok_cat"], _CACHE_TREINO["tok_tot"]
     pontos = collections.Counter()
     for i, t in enumerate(_tokens_cat(nome)):
         if tok_tot[t] >= 2:
