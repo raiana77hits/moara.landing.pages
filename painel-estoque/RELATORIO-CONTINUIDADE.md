@@ -1,5 +1,5 @@
 # Relatório de continuidade — Casa de Embalagens Cangaíba
-Atualizado em 4/12/2026. Para continuar em outra sessão: cole este arquivo no início da conversa.
+Atualizado em 7/12/2026. Para continuar em outra sessão: cole este arquivo no início da conversa.
 Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos ou escritos no chat).
 
 ## 1. Como trabalhar com a dona do projeto
@@ -14,7 +14,7 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 ## 2. O sistema
 - Painel local `painel-estoque/` (Python stdlib + SQLite + HTML/JS estático), em `127.0.0.1:8765` no PC dela (Windows); celular via Tailscale.
 - Escopo: controle de estoque, integrado a Nuvemshop, iFood (API de Item, homologada, loja real com travas) e 99Food.
-- Repositório: `raiana77hits/moara.landing.pages`, branch `claude/admiring-euler-upix5g` (tudo commitado e enviado). Entregas em zip cumulativos; último: v9.51.
+- Repositório: `raiana77hits/moara.landing.pages`, branch `claude/admiring-euler-upix5g` (tudo commitado e enviado). Entregas em zip cumulativos; último: v9.56 (programa versão 12).
 - Testes usam bancos temporários (variáveis PAINEL_DB, PAINEL_CONFIG, PAINEL_PORTA) e Playwright.
 
 ## 3. O que já foi feito
@@ -46,7 +46,22 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 - Limites: 25% do catálogo por 30–35 min; carga completa (reset) 1x/dia; item inativo/preço zero sem atualização por 15 dias é removido.
 - **Risco no nosso código:** `ifood_item_corpo` (painel.py ~linha 747) manda `details` em todo POST: `description` = nome, `imageUrl` só se a Nuvemshop tiver foto. Pode sobrescrever/apagar foto e descrição já existentes no iFood. Compatível com "Detalhes do Produto foi alterado para ''" no histórico (não confirmado).
 
-## 5. Onde paramos / pendências
+**Painel — versões recentes (dez/2026)**
+- v9.52: `details` (foto/descrição) só vai no iFood em item novo (POST); item existente só preço/estoque/ativo.
+- v9.53: lista "Contados com estoque e NÃO vendendo no iFood" e botões do diálogo iFood agrupados.
+- v9.54: botão único "Nuvemshop (API)" reúne ler loja, estoque, cadastrar, fotos, categorias, publicar e **ocultar**. Ocultar = esconde no site (`published=false`) o que está publicado e não foi contado: prévia, lote máx. 200, digitar OCULTAR, backup em `backups/ocultar_*.csv` antes de mexer, desfazer pelo backup, histórico "ocultado no site". Roda em segundo plano dentro do painel (uma tarefa por vez; painel precisa ficar aberto).
+- v9.55: Ferramentas = Nuvemshop (API), iFood (API), 99Food (API) e "Cruzamento, notas e planilhas" (cruzamento de preços, notas e vendas, planilhas iFood/99); o resto igual.
+- v9.56: a tela Ocultar mostra erro em vez de ficar em branco (ela abriu vazia na máquina dela; causa ainda não confirmada).
+
+**Pendências atuais (07/12)**
+1. Testar Ocultar com 2–3 produtos, depois em lotes até zerar; depois Publicar só os contados (com foto, preço e estoque > 0).
+2. iFood: teste com 3 produtos (fotos frente/verso, código legível, nomes/descrições só com fatos); 240 itens com estoque+preço que não vendem (206 com EAN válido); chamado ao iFood (foto, descrição, normalização); 724 contados × 558 em venda; portal 558 × exportação 689; reexportar catálogo.
+3. 99Food: subir `99_TESTE_5_itens_v2.xlsx` e `99_COMPLETA_v2.xlsx`; ~1.100 de 2.744 com estoque aplicado; mensagem ao suporte; 3 chaves de teste; API travada.
+4. Dados: preço das duas Coala 260 ml (R$ 26,90 × R$ 30,50, decisão dela); EAN suspeitos (Coala 120 ml, Hillo); 438 sem código real; cruzamento de preços do Gestor Z.
+5. Catálogo profissional em fases (nomes, descrições, fotos, piloto).
+6. Só ela: rotacionar token Nuvemshop e Client Secret iFood; leitor por câmera.
+
+## 5. Onde paramos / pendências (histórico de 4/12)
 **Aguardando resposta dela**
 1. Posso mudar o painel para **não mandar `details` no dia a dia** (só preço, estoque, ativo; PATCH para itens existentes)?
 2. Posso começar a fase 1 (área de qualidade + nomes comerciais), sem enviar nada ao iFood?
