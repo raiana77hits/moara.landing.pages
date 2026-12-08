@@ -336,7 +336,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </style>
 </head>
 <body data-v="inicio">
-<div id="alerta-versao" hidden>⚠️ O painel no computador está desatualizado. Feche a janela preta do painel (e qualquer outra) e abra o <b>iniciar.bat</b> de novo. Enquanto isso, algumas coisas, como as fotos, não funcionam.</div>
+<div id="alerta-versao" hidden>⚠️ O painel no computador está desatualizado. Feche a janela preta (a do Windows, onde o painel roda) e abra o <b>iniciar.bat</b> de novo. Enquanto isso, algumas coisas, como as fotos, não funcionam.</div>
 <header>
   <div class="tit">
     <h1>Painel de Estoque</h1>
@@ -414,7 +414,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 
     <!-- PRODUTOS -->
     <section class="tela-produtos" id="tela-produtos">
-      <div class="aviso">O que você muda aqui fica neste painel. Só vai para a Nuvemshop quando você usa o menu <b>Loja online</b> (sempre com prévia e desfazer). Nada é enviado ao iFood, à 99Food ou ao Gestor Z.</div>
+      <div class="aviso">O que você muda aqui fica neste painel. Só vai para a Nuvemshop quando você usa o botão <b>Nuvemshop (API)</b> (sempre com prévia e desfazer). Para o iFood só vai algo pelo botão <b>iFood (API)</b>, com prévia e confirmação. Nada é enviado à 99Food (só planilha) nem ao Gestor Z.</div>
       <div class="busca">
         <div class="busca-linha">
           <input type="search" id="q" placeholder="Buscar por nome, código de barras ou SKU" aria-label="Buscar produto" enterkeyhint="search">
@@ -509,8 +509,8 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
       <button id="b-foto2">Enviar fotos para a Nuvemshop</button>
       <button id="b-org2">Organizar categorias dos produtos</button></section>
     <section><b>4. Mostrar ou esconder no site</b>
-      <button id="b-pub2">Publicar (mostrar) produtos contados</button>
-      <button id="b-ocu2">Ocultar (esconder) produtos NÃO contados</button></section>
+      <button id="b-pub2">Mostrar no site o que já contei</button>
+      <button id="b-ocu2">Esconder do site o que ainda não contei</button></section>
   </div>
 </dialog>
 
@@ -715,7 +715,7 @@ async function carregarResumo(){
   $("#datas").textContent = " · " + datasTexto();
   $("#rodape").innerHTML = esc(datasTexto()) + "<br>Painel de Estoque · tela versão " + BUILD + " · programa versão " + esc(r.servidor || "?") + (r.pasta ? "<br><small>Pasta do programa: " + esc(r.pasta) + "</small>" : "");
   $("#i-nuvem").disabled = !r.nuvemshop_configurada;
-  if(!r.nuvemshop_configurada) $("#i-nuvem").textContent = "Falta conectar: use “Enviar para as lojas”";
+  if(!r.nuvemshop_configurada) $("#i-nuvem").textContent = "Falta conectar a Nuvemshop (token no config.json)";
 }
 
 const ROT = {nuvemshop:"Site", ifood:"iFood", "99food":"99Food"};
@@ -919,7 +919,7 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "9.12";
+const BUILD = "9.13";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
@@ -1428,9 +1428,9 @@ async function abrirIfoodApi(){
     const grupo = (tit, ks, extra) => `<div style="margin-top:10px"><b>${tit}</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${ks.join("")}${extra || ""}</div></div>`;
     const usados = ["contados_fora_venda", "preco_ifood", "contados_hoje", "nao_contados", "zerados"];
     $("#if-rapidas").innerHTML =
-      grupo("1. Colocar no ar o que foi contado", [bt("contados_fora_venda", "▶ Ativar contados que estão fora de venda", true), bt("contados_hoje", "Contados hoje")]) +
+      grupo("1. Colocar no ar o que foi contado", [bt("contados_fora_venda", "▶ Colocar à venda no iFood o que já contei", true), bt("contados_hoje", "Contados hoje")]) +
       grupo("2. Manter o que já está no ar", [bt("preco_ifood", "💲 Atualizar preço e estoque do iFood", true)]) +
-      grupo("3. Tirar do ar", [bt("nao_contados", "Não contados: zerar e desativar"), bt("zerados", "Estoque zero: desativar")]) +
+      grupo("3. Tirar do ar", [bt("nao_contados", "Tirar do iFood o que ainda não contei"), bt("zerados", "Estoque zero: desativar")]) +
       `<details style="margin-top:12px"><summary style="cursor:pointer"><b>Mais opções</b></summary><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">` +
       rap.listas.filter(l => !usados.includes(l.chave)).map(l => bt(l.chave)).join("") +
       `<button type="button" id="if-comparar">📊 Comparar Site × iFood × 99</button></div></details>`;
@@ -1541,7 +1541,7 @@ $("#c-x").onclick = () => { $("#dcad").close(); carregarResumo(); carregar(); };
 async function abrirCadastrar(){
   $("#dcad").showModal(); const c = $("#c-corpo");
   const r = await api("/api/resumo");
-  if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Use o botão “Enviar para as lojas”.</p></section>`; return; }
+  if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Falta conectar a Nuvemshop: preencha <code>nuvemshop_token</code> e <code>nuvemshop_loja</code> no arquivo <code>config.json</code> e reabra o painel.</p></section>`; return; }
   c.innerHTML = "<p>Lendo os produtos novos e as categorias da loja…</p>";
   let p, bk;
   try{ [p, bk] = await Promise.all([api("/api/nuvemshop/cadastrar/previa"), api("/api/nuvemshop/cadastrar/backups")]); }
@@ -1632,7 +1632,7 @@ const dm = d => d ? d.slice(8, 10) + "/" + d.slice(5, 7) : "";
 async function abrirPublicar(dia){
   $("#dpub").showModal(); const c = $("#p-corpo");
   const r = await api("/api/resumo");
-  if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Use o botão “Enviar para as lojas”.</p></section>`; return; }
+  if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Falta conectar a Nuvemshop: preencha <code>nuvemshop_token</code> e <code>nuvemshop_loja</code> no arquivo <code>config.json</code> e reabra o painel.</p></section>`; return; }
   let p, bk;
   try{
     p = await api("/api/nuvemshop/publicar/previa?dia=" + encodeURIComponent(dia || pu.dia || ""));
@@ -1718,7 +1718,7 @@ async function abrirOcultar(){
 async function abrirOcultar2(){
   $("#docu").showModal(); const c = $("#o-corpo");
   const r = await api("/api/resumo");
-  if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Use o botão “Enviar para as lojas”.</p></section>`; return; }
+  if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Falta conectar a Nuvemshop: preencha <code>nuvemshop_token</code> e <code>nuvemshop_loja</code> no arquivo <code>config.json</code> e reabra o painel.</p></section>`; return; }
   let p, bk;
   try{ p = await api("/api/nuvemshop/ocultar/previa"); bk = await api("/api/nuvemshop/ocultar/backups"); }
   catch(e){ c.innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; return; }
@@ -1788,7 +1788,7 @@ async function abrirFotos(){
   $("#dfoto").showModal(); const c = $("#f-corpo");
   c.innerHTML = "<p>Calculando…</p>";
   const r = await api("/api/resumo");
-  if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Use o botão “Enviar para as lojas” para colar o token.</p></section>`; return; }
+  if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Falta conectar a Nuvemshop: preencha <code>nuvemshop_token</code> e <code>nuvemshop_loja</code> no arquivo <code>config.json</code> e reabra o painel.</p></section>`; return; }
   let p, bk;
   try{ [p, bk] = await Promise.all([api("/api/nuvemshop/fotos/previa"), api("/api/nuvemshop/fotos/backups")]); }
   catch(e){ c.innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; return; }
