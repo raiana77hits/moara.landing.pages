@@ -61,6 +61,8 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 5. Catálogo profissional em fases (nomes, descrições, fotos, piloto).
 6. Só ela: rotacionar token Nuvemshop e Client Secret iFood; leitor por câmera.
 
+**EM ESPERA (08/12): melhorias do painel vindas do teste de navegação.** Lembrar a dona de retomar. Ordem sugerida: (1) uma escolha só de real/teste no iFood, com cor fixa; (2) trocar alert/confirm por avisos dentro do painel; (3) etiquetas de loja clicáveis no Conferir + "enviado em dd/mm"; (4) importar a planilha de produtos do cliente; (5) tela única "Sincronizar"; (6) lotes sem limite de 50; (7) novo Início; (8) testar a versão celular (390 px). Textos já corrigidos na v9.59.
+
 ## 5. Onde paramos / pendências (histórico de 4/12)
 **Aguardando resposta dela**
 1. Posso mudar o painel para **não mandar `details` no dia a dia** (só preço, estoque, ativo; PATCH para itens existentes)?
