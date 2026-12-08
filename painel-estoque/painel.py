@@ -55,7 +55,7 @@ STATIC = os.path.join(BASE, "static")
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or "8765")
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "12"     # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "13"     # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = ("nuvemshop", "ifood", "99food")
 
@@ -125,6 +125,13 @@ CREATE TABLE IF NOT EXISTS fotos (
     produto_id INTEGER PRIMARY KEY REFERENCES produtos(id),
     quando TEXT NOT NULL,
     quem TEXT
+);
+
+-- qual versão da foto (data do arquivo) já foi enviada à Nuvemshop, para saber o que foi editado depois
+CREATE TABLE IF NOT EXISTS fotos_nuvem (
+    produto_id INTEGER PRIMARY KEY,
+    enviada_em TEXT NOT NULL,
+    arquivo_mtime REAL NOT NULL
 );
 
 -- importações de vendas e de notas (para conferir e poder remover)
@@ -239,7 +246,7 @@ def conectar():
         con.execute("UPDATE produtos SET preco_gz=preco WHERE origem='gestorz' AND preco > 0")
         con.commit()
     for col, tipo in (("estimado", "REAL"), ("est_aviso", "TEXT"), ("categoria_id", "TEXT"),
-                      ("categoria_nome", "TEXT"), ("ifood_depto", "TEXT"), ("ifood_cat", "TEXT")):
+                      ("categoria_nome", "TEXT"), ("ifood_depto", "TEXT"), ("ifood_cat", "TEXT"), ("descricao", "TEXT")):
         if col not in colunas:
             con.execute(f"ALTER TABLE produtos ADD COLUMN {col} {tipo}")
         con.commit()
@@ -778,7 +785,9 @@ def ifood_item_corpo(p, divisor=0.70, com_detalhes=False):
         det = {}
         if p["foto_url"]:
             det["imageUrl"] = p["foto_url"]
-        # descrição: nunca repetir o nome (sujava o catálogo e não acrescenta nada). Virá da área de qualidade.
+        # descrição: nunca repetir o nome. Só vai a que foi escrita no painel (campo Descrição do produto).
+        if (p["descricao"] or "").strip():
+            det["description"] = p["descricao"].strip()[:800]
         un = str(p["unidade"] or "").strip().upper()
         if un in ("UN", "KG", "G", "L", "ML"):
             det["unit"] = un
@@ -1552,6 +1561,8 @@ def aplicar_fotos(pids, quem, progresso):
         for i in enviados:
             if con.execute("SELECT foto_url FROM produtos WHERE id=?", (i["pid"],)).fetchone()[0]:
                 ok += 1
+                con.execute("INSERT OR REPLACE INTO fotos_nuvem(produto_id,enviada_em,arquivo_mtime) VALUES(?,?,?)",
+                            (i["pid"], agora(), _mtime_foto(i["pid"]) or time.time()))
                 con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) "
                             "VALUES(?,?,?,?,?,?)", (i["pid"], agora(), "foto no site", "",
                                                     "foto enviada para a Nuvemshop", quem or "painel"))
@@ -1590,6 +1601,175 @@ def desfazer_fotos(arquivo, quem, progresso):
     finally:
         con.close()
     return {"gravados": feitos, "pulados": pulados, "falharam": falharam[:10], "backup": None}
+
+
+# ------------------------------------------------ trocar fotos que já estão no site
+
+MAX_FOTOS_SUBST = 30
+
+
+def _mtime_foto(pid):
+    try:
+        return os.path.getmtime(os.path.join(fotos_dir(), f"{pid}.jpg"))
+    except OSError:
+        return None
+
+
+def previa_fotos_substituir(con):
+    """Produtos que JÁ têm foto no site e cuja foto do painel é nova ou foi editada depois do último envio."""
+    linhas = con.execute(
+        "SELECT p.id pid, p.nome, p.sku, p.foto_url, k.id_externo prod_site, k.status, n.arquivo_mtime enviada "
+        "FROM fotos f JOIN produtos p ON p.id=f.produto_id JOIN canais k ON k.produto_id=p.id "
+        "AND k.canal='nuvemshop' LEFT JOIN fotos_nuvem n ON n.produto_id=p.id GROUP BY p.id ORDER BY p.nome").fetchall()
+    por_site = collections.Counter(r["prod_site"] for r in linhas)
+    itens, sem_foto_site, iguais, ambiguas = [], 0, 0, []
+    for r in linhas:
+        m = _mtime_foto(r["pid"])
+        if m is None:
+            continue
+        if not r["foto_url"]:
+            sem_foto_site += 1                # esses vão pelo botão "Enviar fotos"
+        elif por_site[r["prod_site"]] > 1:
+            ambiguas.append(r["nome"])
+        elif r["enviada"] is not None and m <= r["enviada"] + 1:
+            iguais += 1                       # essa versão já está no site
+        else:
+            itens.append({"pid": r["pid"], "nome": r["nome"], "sku": r["sku"], "prod_site": int(r["prod_site"]),
+                          "publicado": r["status"] == "Publicado", "foto": f"/api/foto/{r['pid']}",
+                          "foto_site": r["foto_url"], "editada": r["enviada"] is not None})
+    return {"para_trocar": len(itens), "ja_atualizadas": iguais, "sem_foto_no_site": sem_foto_site,
+            "ambiguas": len(ambiguas), "revisar": sorted(ambiguas)[:10], "limite": MAX_FOTOS_SUBST, "itens": itens}
+
+
+def _salvar_backup_subst(linhas):
+    os.makedirs(backups_dir(), exist_ok=True)
+    nome = f"substfoto_{datetime.now():%Y%m%d_%H%M%S}.csv"
+    with open(os.path.join(backups_dir(), nome), "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["produto_site", "imagem_nova", "imagem_antiga", "arquivo_antigo", "sku", "nome", "pid"])
+        w.writerows(linhas)
+    return nome
+
+
+def listar_backups_subst():
+    if not os.path.isdir(backups_dir()):
+        return []
+    saida = []
+    for nome in sorted(os.listdir(backups_dir()), reverse=True):
+        if nome.startswith("substfoto_") and nome.endswith(".csv") and not nome.endswith(".desfeito.csv"):
+            caminho = os.path.join(backups_dir(), nome)
+            with open(caminho, encoding="utf-8-sig") as f:
+                qtd = max(0, sum(1 for _ in f) - 1)
+            saida.append({"arquivo": nome, "itens": qtd, "quando": datetime.fromtimestamp(
+                os.path.getmtime(caminho)).strftime("%Y-%m-%d %H:%M")})
+    return saida
+
+
+def _baixar(url, destino):
+    req = urllib.request.Request(url, headers={"User-Agent": "painel-estoque"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        dados = r.read()
+    if len(dados) < 200:
+        raise RuntimeError("a foto antiga veio vazia")
+    with open(destino, "wb") as f:
+        f.write(dados)
+
+
+def aplicar_fotos_substituir(pids, quem, progresso):
+    """Põe a foto nova como principal e remove SÓ a foto principal antiga. Guarda a antiga no computador."""
+    cfg = _exigir_nuvemshop()
+    quer = {int(p) for p in pids}
+    if not quer:
+        raise RuntimeError("Nada para trocar.")
+    if len(quer) > MAX_FOTOS_SUBST:
+        raise RuntimeError(f"Por segurança, troque no máximo {MAX_FOTOS_SUBST} fotos por vez.")
+    con = conectar()
+    try:
+        progresso("Lendo a loja para conferir o estado atual…")
+        sync_nuvemshop(con)
+        plano = {i["pid"]: i for i in previa_fotos_substituir(con)["itens"]}
+        escolhidos = [plano[p] for p in quer if p in plano]
+        pulados = len(quer) - len(escolhidos)
+        pasta_antigas = os.path.join(backups_dir(), "fotos_antigas")
+        os.makedirs(pasta_antigas, exist_ok=True)
+        trocados, falharam = [], []
+        for n, i in enumerate(sorted(escolhidos, key=lambda x: x["nome"]), 1):
+            progresso(f"Trocando foto {n} de {len(escolhidos)}: {i['nome'][:40]}")
+            try:
+                imgs = _nuvem(cfg, "GET", f"/products/{i['prod_site']}/images")
+                if not isinstance(imgs, list) or not imgs:
+                    raise RuntimeError("não achei a foto atual na loja")
+                antiga = sorted(imgs, key=lambda x: x.get("position") or 999)[0]
+                arq_antigo = f"{i['pid']}_{antiga['id']}.jpg"
+                _baixar(antiga["src"], os.path.join(pasta_antigas, arq_antigo))    # antes de mexer em qualquer coisa
+                with open(os.path.join(fotos_dir(), f"{i['pid']}.jpg"), "rb") as f:
+                    b64 = base64.b64encode(f.read()).decode()
+                nova = _nuvem(cfg, "POST", f"/products/{i['prod_site']}/images", {
+                    "filename": f"{(i['sku'] or 'produto-' + str(i['pid']))}.jpg", "position": 1, "attachment": b64})
+                if not nova.get("id"):
+                    raise RuntimeError("a loja não devolveu o número da imagem nova")
+                try:
+                    _nuvem(cfg, "DELETE", f"/products/{i['prod_site']}/images/{antiga['id']}")
+                except RuntimeError as e:
+                    falharam.append(f"{i['nome']}: a foto nova entrou, mas a antiga não saiu ({e})")
+                trocados.append(i | {"nova": nova["id"], "antiga": antiga["id"], "arquivo": arq_antigo})
+            except Exception as e:  # noqa: BLE001
+                falharam.append(f"{i['nome']}: {e}")
+            time.sleep(0.6)
+        backup = _salvar_backup_subst([[i["prod_site"], i["nova"], i["antiga"], i["arquivo"], i["sku"] or "", i["nome"], i["pid"]]
+                                       for i in trocados]) if trocados else None
+        progresso("Conferindo na loja…")
+        sync_nuvemshop(con)
+        for i in trocados:
+            m = _mtime_foto(i["pid"]) or time.time()
+            con.execute("INSERT OR REPLACE INTO fotos_nuvem(produto_id,enviada_em,arquivo_mtime) VALUES(?,?,?)",
+                        (i["pid"], agora(), m))
+            con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                        (i["pid"], agora(), "foto no site", "foto antiga", "foto nova enviada (a antiga ficou guardada)", quem or "painel"))
+        con.commit()
+        return {"gravados": len(trocados), "pulados": pulados, "falharam": falharam[:10], "backup": backup}
+    finally:
+        con.close()
+
+
+def desfazer_fotos_substituir(arquivo, quem, progresso):
+    """Remove a foto nova e devolve a antiga (guardada em backups/fotos_antigas)."""
+    cfg = _exigir_nuvemshop()
+    if arquivo not in {b["arquivo"] for b in listar_backups_subst()}:
+        raise RuntimeError("Backup não encontrado.")
+    with open(os.path.join(backups_dir(), arquivo), encoding="utf-8-sig", newline="") as f:
+        linhas = list(csv.DictReader(f))
+    feitos, falharam = 0, []
+    for n, l in enumerate(linhas, 1):
+        progresso(f"Devolvendo foto antiga {n} de {len(linhas)}…")
+        try:
+            caminho = os.path.join(backups_dir(), "fotos_antigas", os.path.basename(l["arquivo_antigo"]))
+            with open(caminho, "rb") as f:
+                b64 = base64.b64encode(f.read()).decode()
+            _nuvem(cfg, "POST", f"/products/{int(l['produto_site'])}/images", {
+                "filename": os.path.basename(caminho), "position": 1, "attachment": b64})
+            try:
+                _nuvem(cfg, "DELETE", f"/products/{int(l['produto_site'])}/images/{int(l['imagem_nova'])}")
+            except RuntimeError as e:
+                if " 404" not in str(e):
+                    raise
+            feitos += 1
+        except Exception as e:  # noqa: BLE001
+            falharam.append(f"{l['nome']}: {e}")
+        time.sleep(0.6)
+    if not falharam:
+        os.replace(os.path.join(backups_dir(), arquivo), os.path.join(backups_dir(), arquivo[:-4] + ".desfeito.csv"))
+    con = conectar()
+    try:
+        progresso("Relendo a loja…")
+        sync_nuvemshop(con)
+        for l in linhas:
+            if l.get("pid") and l["pid"].isdigit():
+                con.execute("DELETE FROM fotos_nuvem WHERE produto_id=?", (int(l["pid"]),))
+        con.commit()
+    finally:
+        con.close()
+    return {"gravados": feitos, "pulados": 0, "falharam": falharam[:10], "backup": None}
 
 
 # ------------------------------------------------ publicar produtos na Nuvemshop
@@ -2375,6 +2555,11 @@ def alterar(con, pid, dados):
     for campo_if in ("ifood_depto", "ifood_cat"):       # categoria que vai ao iFood (não muda o grupo do Gestor Z)
         if campo_if in dados:
             mudar[campo_if] = " ".join(str(dados[campo_if] or "").split())[:60] or None
+    if "descricao" in dados:
+        txt = "\n".join(" ".join(l.split()) for l in str(dados["descricao"] or "").replace("\r", "").split("\n")).strip()
+        if len(txt) > 2000:
+            raise ValueError("A descrição passou de 2.000 letras. Encurte um pouco.")
+        mudar["descricao"] = txt or None
     if "nome" in dados:
         nome = " ".join(str(dados["nome"] or "").split())
         if not 2 <= len(nome) <= 150:
@@ -3196,7 +3381,7 @@ def _rotina_pedidos():
 
 def enviar_produto_site(con, pid, quem, campos=()):
     """Manda para a Nuvemshop só os campos que você acabou de editar (nome, categoria, preço)."""
-    campos = {c for c in campos if c in ("nome", "categoria", "preco")}
+    campos = {c for c in campos if c in ("nome", "categoria", "preco", "descricao")}
     if not campos:
         raise ValueError("Nada para enviar: mude o nome, a categoria ou o preço primeiro.")
     cfg = _exigir_nuvemshop()
@@ -3215,6 +3400,8 @@ def enviar_produto_site(con, pid, quem, campos=()):
         corpo["name"] = {"pt": p["nome"]}
     if "categoria" in campos and p["categoria_id"]:
         corpo["categories"] = [int(p["categoria_id"])]
+    if "descricao" in campos and (p["descricao"] or "").strip():
+        corpo["description"] = {"pt": "".join("<p>" + xml_escape(l) + "</p>" for l in p["descricao"].split("\n") if l.strip())}
     if corpo:
         _nuvem(cfg, "PUT", f"/products/{prod_site}", corpo)
     if "preco" in campos and p["preco"]:
@@ -4682,6 +4869,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"itens": listar_backups_publicar()})
             if u.path == "/api/nuvemshop/fotos/previa":
                 return self._json(previa_fotos(con))
+            if u.path == "/api/nuvemshop/fotos-subst/previa":
+                return self._json(previa_fotos_substituir(con))
+            if u.path == "/api/nuvemshop/fotos-subst/backups":
+                return self._json({"itens": listar_backups_subst()})
             if u.path == "/api/nuvemshop/fotos/backups":
                 return self._json({"itens": listar_backups_fotos()})
             if u.path == "/api/nuvemshop/backups":
@@ -4851,6 +5042,14 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/nuvemshop/publicar/desfazer":
                 d = json.loads(self._corpo() or b"{}")
                 _tarefa(desfazer_publicar, str(d.get("arquivo") or ""), (d.get("quem") or "painel")[:40])
+                return self._json({"ok": True})
+            if u.path == "/api/nuvemshop/fotos-subst/aplicar":
+                d = json.loads(self._corpo() or b"{}")
+                _tarefa(aplicar_fotos_substituir, d.get("pids") or [], (d.get("quem") or "painel")[:40])
+                return self._json({"ok": True})
+            if u.path == "/api/nuvemshop/fotos-subst/desfazer":
+                d = json.loads(self._corpo() or b"{}")
+                _tarefa(desfazer_fotos_substituir, str(d.get("arquivo") or ""), (d.get("quem") or "painel")[:40])
                 return self._json({"ok": True})
             if u.path == "/api/nuvemshop/fotos/aplicar":
                 d = json.loads(self._corpo() or b"{}")

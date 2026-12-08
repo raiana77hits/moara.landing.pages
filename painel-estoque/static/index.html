@@ -506,7 +506,8 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
       <button id="b-sync2">Enviar estoque para a Nuvemshop</button></section>
     <section><b>3. Produtos</b>
       <button id="b-cad2">Cadastrar produtos novos no site</button>
-      <button id="b-foto2">Enviar fotos para a Nuvemshop</button>
+      <button id="b-foto2">Enviar fotos para a Nuvemshop (produtos sem foto)</button>
+      <button id="b-fsub2">Trocar as fotos antigas do site pelas novas</button>
       <button id="b-org2">Organizar categorias dos produtos</button></section>
     <section><b>4. Mostrar ou esconder no site</b>
       <button id="b-pub2">Mostrar no site o que já contei</button>
@@ -522,6 +523,11 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 <dialog id="dpub">
   <div class="topo"><h3>Publicar produtos no site</h3><button id="p-x">Fechar</button></div>
   <div class="corpo imp" id="p-corpo"></div>
+</dialog>
+
+<dialog id="dfsub">
+  <div class="topo"><h3>Trocar fotos do site</h3><button id="fs-x">Fechar</button></div>
+  <div class="corpo imp" id="fs-corpo"></div>
 </dialog>
 
 <dialog id="dfoto">
@@ -565,7 +571,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "12";
+const VERSAO = "13";
 const $ = s => document.querySelector(s);
 const est = {q:"", filtro:"todos", grupo:"", pagina:1, total:0};
 let RESUMO = null;
@@ -789,9 +795,10 @@ async function abrir(id){
     <div>${p.foto ? `<img class="foto-grande" src="${esc(mini(p.foto, 480))}" alt="">` : ""}
       <label class="btn-foto2 ${p.foto ? "" : "destaque"}" for="f-det" style="margin-top:10px">${fotoTxt}<input type="file" id="f-det" accept="image/*" capture="environment" hidden></label>
       <div id="det-foto-msg" class="sub" role="status"></div></div>
-    <details class="edit-box" id="edit-box"><summary>✏️ Editar produto (nome, preço, categoria)</summary>
+    <details class="edit-box" id="edit-box"><summary>✏️ Editar produto (nome, descrição, preço, categoria)</summary>
       <label class="campo" for="e-nome">Nome</label><input id="e-nome" value="${esc(p.nome)}" maxlength="150" autocomplete="off">
       <label class="campo" for="e-preco">Preço de venda (R$)</label><input id="e-preco" inputmode="decimal" value="${p.preco != null ? String(p.preco).replace(".", ",") : ""}" autocomplete="off">
+      <label class="campo" for="e-desc">Descrição do produto <small>(o que o cliente lê; só fatos da embalagem)</small></label><textarea id="e-desc" rows="5" maxlength="2000" placeholder="Ex.: Pacote com 100 unidades. Medidas 20 x 30 cm.">${esc(p.descricao || "")}</textarea>
       <label class="campo" for="e-ean">Código de barras</label><input id="e-ean" inputmode="numeric" value="${esc(p.ean || "")}" autocomplete="off">
       <label class="campo" for="e-cat">Categoria da loja</label><select id="e-cat"><option value="">— sem categoria —</option>${catsLista.map(k => `<option value="${esc(k.id)}" ${k.id === p.categoria_id ? "selected" : ""}>${esc(k.nome)}</option>`).join("")}</select>
       ${catsLista.length ? "" : '<button id="e-lercats" style="margin-top:6px">Ler categorias da loja agora</button>'}
@@ -828,7 +835,7 @@ async function abrir(id){
     <div><h4>Histórico</h4>${p.historico.length ? `<div class="rolagem"><table class="mini"><tbody>${
       p.historico.map(h => `<tr><td>${data(h.quando)}</td><td>${esc(h.campo)}</td><td>${esc(h.de) || "—"} → ${esc(h.para) || "—"}</td></tr>`).join("")}</tbody></table></div>` : "Nenhuma alteração ainda."}</div>`;
   const salvarEdicao = async () => {
-    const corpo = {nome:$("#e-nome").value, preco:$("#e-preco").value, ean:$("#e-ean").value, categoria_id:$("#e-cat").value, quem:quemContando()};
+    const corpo = {nome:$("#e-nome").value, descricao:$("#e-desc").value, preco:$("#e-preco").value, ean:$("#e-ean").value, categoria_id:$("#e-cat").value, quem:quemContando()};
     $("#e-msg").className = ""; $("#e-msg").textContent = "Salvando…";
     await api("/api/produto/" + id, {method:"POST", body:JSON.stringify(corpo)});
   };
@@ -843,9 +850,10 @@ async function abrir(id){
       if($("#e-nome").value.trim() !== p.nome) campos.push("nome");
       if(Number(String($("#e-preco").value).replace(",", ".") || 0) !== Number(p.preco || 0)) campos.push("preco");
       if(($("#e-cat").value || "") !== (p.categoria_id || "")) campos.push("categoria");
+      if(($("#e-desc").value || "").trim() !== (p.descricao || "").trim() && $("#e-desc").value.trim()) campos.push("descricao");
       await salvarEdicao();
-      if(!campos.length){ $("#e-msg").className = "erro-msg"; $("#e-msg").textContent = "Nada mudou em nome, preço ou categoria, então não há o que enviar."; return; }
-      const rot = {nome:"o nome", preco:"o preço", categoria:"a categoria"};
+      if(!campos.length){ $("#e-msg").className = "erro-msg"; $("#e-msg").textContent = "Nada mudou em nome, descrição, preço ou categoria, então não há o que enviar."; return; }
+      const rot = {nome:"o nome", preco:"o preço", categoria:"a categoria", descricao:"a descrição"};
       if(!confirm("Vou mudar só " + campos.map(c => rot[c]).join(", ") + " deste produto também na Nuvemshop (os clientes veem se ele estiver publicado). Confirmar?")){ $("#e-msg").textContent = "Salvo só no painel."; return; }
       $("#e-msg").textContent = "Enviando para a loja…";
       await api("/api/nuvemshop/produto/" + id, {method:"POST", body:JSON.stringify({campos, quem:quemContando()})});
@@ -919,7 +927,7 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "9.13";
+const BUILD = "9.14";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
@@ -1777,6 +1785,76 @@ function acompanharOcultar(verbo){
     const r = s.resultado || {};
     oc.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} produto(s) ${verbo}(s).${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Não deu certo: " + esc(r.falharam.join(" | ")) : ""}</div>`;
     abrirOcultar();
+  }, 1500);
+}
+
+
+/* ------------------------------------------------ trocar fotos que já estão no site */
+const fs_ = {sel:new Set(), ultimo:""};
+$("#b-fsub2").onclick = () => abrirFotosSubst();
+$("#fs-x").onclick = () => { $("#dfsub").close(); carregarResumo(); carregar(); };
+async function abrirFotosSubst(){
+  try{ await abrirFotosSubst2(); }catch(e){ $("#fs-corpo").innerHTML = `<div class="erro-msg">Erro: ${esc(String(e && e.message || e))}</div>`; }
+}
+async function abrirFotosSubst2(){
+  $("#dfsub").showModal(); const c = $("#fs-corpo"); c.innerHTML = "<p>Calculando…</p>";
+  const r = await api("/api/resumo");
+  if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Falta conectar a Nuvemshop: preencha <code>nuvemshop_token</code> e <code>nuvemshop_loja</code> no arquivo <code>config.json</code> e reabra o painel.</p></section>`; return; }
+  const [p, bk] = await Promise.all([api("/api/nuvemshop/fotos-subst/previa"), api("/api/nuvemshop/fotos-subst/backups")]);
+  const it = p.itens, lim = p.limite;
+  fs_.sel = new Set(it.slice(0, 1).map(i => i.pid));
+  c.innerHTML = `<section><b>Prévia: nada foi trocado ainda</b>
+    <p><b>${num(p.para_trocar)}</b> produtos têm foto nova ou editada no painel e já têm foto no site · ${num(p.ja_atualizadas)} já estão atualizados · ${num(p.sem_foto_no_site)} ainda não têm foto no site (use “Enviar fotos”).</p>
+    ${p.ambiguas ? `<p class="erro-msg" style="background:var(--warn-bg);color:var(--warn)">${num(p.ambiguas)} ficaram de fora: mais de um produto do painel aponta para o mesmo produto do site.<br><small>${p.revisar.map(esc).join(" · ")}</small></p>` : ""}
+    <p>A foto nova vira a <b>primeira imagem</b>. Só a foto principal antiga sai do site; as outras ficam. A antiga é <b>guardada no seu computador</b> (pasta <code>backups/fotos_antigas</code>) e dá para devolver.</p>
+    ${it.length ? `<p class="dica-sel"><b>Comece com 1 produto</b> (já vem marcado), confira no site e depois marque o resto. Máximo ${lim} por vez.</p>
+    <div class="sel-barra"><button id="fs-um">Só o primeiro</button><button id="fs-todos">Marcar até ${lim}</button><button id="fs-nenhum">Desmarcar</button><span id="fs-cont"></span></div>
+    <input type="search" class="busca-lista" data-lista="#fs-lista" placeholder="Buscar produto nesta lista" aria-label="Buscar nesta lista">
+    <div class="lista-prev" id="fs-lista">${it.map(i => `<label class="pv"><input type="checkbox" data-p="${i.pid}" ${fs_.sel.has(i.pid) ? "checked" : ""}><span style="display:flex;gap:6px;align-items:center"><img src="${esc(i.foto_site)}" alt="antiga" style="width:48px;height:48px;object-fit:cover;border-radius:6px;opacity:.6">→<img src="${esc(i.foto)}" alt="nova" style="width:48px;height:48px;object-fit:cover;border-radius:6px"></span><span><b>${esc(i.nome)}</b><br><small>${i.editada ? "foto editada depois do último envio" : "foto nova"}${i.publicado ? "" : " · produto oculto no site"}</small></span></label>`).join("")}</div>
+    <button class="pri" id="fs-go"></button>` : "<p>Nenhuma foto para trocar agora.</p>"}</section>
+    <div id="fs-andamento" role="status"></div>
+    <section><b>Desfazer uma troca</b>${bk.itens.length ? bk.itens.slice(0, 5).map(b => `<div class="bk"><span>${data(b.quando)} · ${b.itens} fotos</span><button data-fsbk="${esc(b.arquivo)}">Devolver as fotos antigas</button></div>`).join("") : "<p>Nenhuma troca para desfazer.</p>"}</section>`;
+  if(fs_.ultimo) $("#fs-andamento").innerHTML = fs_.ultimo;
+  c.querySelectorAll("[data-fsbk]").forEach(b => b.onclick = () => desfazerFotosSubst(b.dataset.fsbk));
+  if(!it.length) return;
+  const atualizar = () => {
+    const n = fs_.sel.size, g = $("#fs-go");
+    $("#fs-cont").textContent = `${n} marcado${n === 1 ? "" : "s"}`;
+    g.textContent = `Trocar ${n} foto${n === 1 ? "" : "s"} no site`; g.disabled = n === 0 || n > lim;
+    c.querySelectorAll("#fs-lista input").forEach(x => x.checked = fs_.sel.has(+x.dataset.p));
+  };
+  $("#fs-lista").addEventListener("change", e => { const x = e.target.closest("input[data-p]"); if(!x) return; x.checked ? fs_.sel.add(+x.dataset.p) : fs_.sel.delete(+x.dataset.p); atualizar(); });
+  $("#fs-um").onclick = () => { fs_.sel = new Set(it.slice(0, 1).map(i => i.pid)); atualizar(); };
+  $("#fs-todos").onclick = () => { fs_.sel = new Set(visiveis("#fs-lista").slice(0, lim)); atualizar(); };
+  $("#fs-nenhum").onclick = () => { fs_.sel.clear(); atualizar(); };
+  $("#fs-go").onclick = async () => {
+    const n = fs_.sel.size;
+    if(!confirm(`Vou trocar a foto principal de ${n} produto${n === 1 ? "" : "s"} no site. Os clientes passam a ver a foto nova. A antiga fica guardada e dá para devolver. Confirmar?`)) return;
+    fs_.ultimo = ""; $("#fs-go").disabled = true;
+    try{
+      await api("/api/nuvemshop/fotos-subst/aplicar", {method:"POST", body:JSON.stringify({pids:[...fs_.sel], quem:quemContando()})});
+      acompanharFotosSubst("trocada");
+    }catch(e){ $("#fs-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
+  };
+  atualizar();
+}
+async function desfazerFotosSubst(arquivo){
+  if(!confirm("Vou devolver ao site as fotos antigas desse lote e remover as novas. Confirmar?")) return;
+  fs_.ultimo = "";
+  try{
+    await api("/api/nuvemshop/fotos-subst/desfazer", {method:"POST", body:JSON.stringify({arquivo, quem:quemContando()})});
+    acompanharFotosSubst("devolvida");
+  }catch(e){ $("#fs-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
+}
+function acompanharFotosSubst(verbo){
+  const iv = setInterval(async () => {
+    const s = await api("/api/tarefa");
+    if(s.rodando){ $("#fs-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}</div>`; return; }
+    clearInterval(iv);
+    if(s.erro){ $("#fs-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
+    const r = s.resultado || {};
+    fs_.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} foto(s) ${verbo}(s).${r.pulados ? " " + num(r.pulados) + " pulada(s) (mudaram desde a prévia)." : ""}${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Atenção: " + esc(r.falharam.join(" | ")) : ""}</div>`;
+    abrirFotosSubst();
   }, 1500);
 }
 
