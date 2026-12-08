@@ -8,3 +8,5 @@ __pycache__/
 fotos/
 backups/
 !static/n99_treino.csv
+
+dados-teste/
