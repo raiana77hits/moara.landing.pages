@@ -46,6 +46,8 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 - Três rotas novas: `/api/n99/novo/previa`, `/api/n99/novo.xlsx` (`teste=1` gera só 5 itens) e `/api/n99/novo-revisar.csv` (lista do que precisa conferir).
 - Só entram produtos **contados** (`conferido_em` preenchido), com código de barras válido e preço; preço = Gestor Z ÷ 0,70.
 - `importar_n99_catalogo` agora grava `backups/n99_classificacao_AAAAMMDD_HHMMSS.csv` **antes** do `DELETE FROM n99_catalogo`, para não perder a classificação dos 2.744 produtos. Mesmo assim: **não importar catálogo vazio da 99 no painel**.
+- `static/n99_treino.csv` adaptado às 29 categorias: os 14 rótulos antigos eram mais grossos (ex.: "Cozinha e Mesa" virou cinco categorias), então o rótulo antigo passou a servir de contexto e regras de palavra-chave escolhem a categoria nova dentro dele. Aproveitados **2.286 de 2.744** exemplos (antes só ~277 sobreviviam ao filtro), com exemplos em todas as 29. Script que fez a conversão: `ferramentas/remapear_treino_99.py` (refaça por lá se as categorias da 99 mudarem).
+- Teste da dedução por nome com catálogo vazio: 19 de 20 produtos inventados foram para a categoria certa; o único erro saiu com confiança "média", ou seja, cai na lista de conferir em vez de ir errado.
 - Se faltar o modelo `.xlsx` em `static/modelos/`, o painel agora diz qual arquivo falta e onde baixar, em vez de dar erro técnico. Lembrete: `static/modelos/*.xlsx` existe só no PC dela (é gitignorado) — não procurar no repositório.
 - Testado aqui com banco temporário: prévia 200, CSV de conferência 200, planilha com preço ÷ 0,70 correto, categorias mapeadas, produto desconhecido indo para conferência. A geração do `.xlsx` em si não pôde ser testada no container (falta o modelo).
 
