@@ -55,7 +55,7 @@ STATIC = os.path.join(BASE, "static")
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or "8765")
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "15"     # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "16"     # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = ("nuvemshop", "ifood", "99food")
 
@@ -3172,18 +3172,32 @@ _CAT99_VALIDAS = set(CATEGORIAS_99)
 _MAPA_CAT99 = {}
 
 
+def _chave_cat(c):
+    """Forma de comparação: sem acento, minúscula e sem pontuação, para "Utensilios" achar "Utensílios"."""
+    t = unicodedata.normalize("NFD", str(c or ""))
+    t = "".join(x for x in t if unicodedata.category(x) != "Mn")
+    return re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
+
+
+_CAT99_POR_CHAVE = {_chave_cat(c): c for c in CATEGORIAS_99}
+
+
 def _cat99_nova(c):
-    """Troca a categoria do catálogo antigo pela categoria nova da 99 (as 29 de CATEGORIAS_99).
-    O que não cair numa das 29 volta vazio: melhor sem categoria (e na lista de conferir) do que errada."""
+    """Troca a categoria do catálogo antigo pela categoria nova da 99 (as 29 de CATEGORIAS_99), e devolve
+    sempre o nome exato do portal (com acento). O que não cair numa das 29 volta vazio: melhor sem
+    categoria (e na lista de conferir) do que errada."""
     if not _MAPA_CAT99:
         try:
             with open(os.path.join(STATIC, "n99_categorias_map.json"), encoding="utf-8") as f:
-                _MAPA_CAT99.update(json.load(f))
+                _MAPA_CAT99.update({_chave_cat(k): v for k, v in json.load(f).items()})
         except (OSError, ValueError):
             _MAPA_CAT99["_"] = "_"
-    c = (c or "").strip()
-    c = _MAPA_CAT99.get(c, c)
-    return c if c in _CAT99_VALIDAS else ""
+    k = _chave_cat(c)
+    if not k:
+        return ""
+    if k in _CAT99_POR_CHAVE:                      # já é uma das 29 (com ou sem acento)
+        return _CAT99_POR_CHAVE[k]
+    return _CAT99_POR_CHAVE.get(_chave_cat(_MAPA_CAT99.get(k, "")), "")
 
 
 def _treino_99(cat99):
@@ -3210,11 +3224,105 @@ def _treino_99(cat99):
     return [(n, c) for n, c in saida if c in _CAT99_VALIDAS]
 
 
+# Palavras que decidem a categoria sozinhas, antes de qualquer palpite por semelhança. Cada item é uma
+# palavra do nome (já sem acento e em maiúsculas) ou "A+B" quando as duas palavras precisam aparecer.
+# A ordem importa: a primeira regra que bater ganha, então o mais específico vem primeiro.
+_REGRAS_99 = [
+    ("Sacos de Lixo", ["SACO+LIXO", "SACOS+LIXO", "LIXO+SANFONADO"]),
+    ("Marmitas e Marmitex", ["MARMITEX", "MARMITA", "QUENTINHA", "HAMBURGUEIRA"]),
+    ("Forminhas e Embalagens para Doces", ["FORMINHA", "FORMINHAS", "BLISTER", "CONFEITAR", "TRUFA",
+        "CAIXA+DOCE", "CAIXA+BOLO", "CAIXA+BOMBOM", "PAPEL+CHUMBO"]),
+    ("Embalagens para Alimentos", ["POTE+DESCARTAVEL", "POTES+DESCARTAVEIS", "ESTOJO+ISOPOR",
+        "MARMITEIRA", "ABAFADOR", "HAMBURGUER", "HAMBURGAO", "ESFIHA",
+        "DELIVERY", "CAIXA+PIZZA", "EMBALAGEM+PIZZA", "FILME+PVC", "PAPEL+MANTEIGA", "PAPEL+ALUMINIO", "ISOPOR+BANDEJA",
+        "BANDEJA", "CUMBUCA", "POTE+MOLHO", "VIAGEM+POTE"]),
+    ("Sacos Sacolas e Bobinas", ["SACOLA", "SACOLAS", "BOBINA", "SACO", "SACOS", "SAQUINHO"]),
+    ("Copos e Tampas Descartaveis", ["COPO+DESCARTAVEL", "COPOS+DESCARTAVEIS", "CANUDO", "MEXEDOR",
+        "COPO+PLASTICO", "COPO+PAPEL", "COPO+TERMICO", "COPO+ACRILICO", "TAMPA+COPO"]),
+    ("Pratos e Talheres Descartaveis", ["PRATO+DESCARTAVEL", "PRATOS+DESCARTAVEIS", "GARFO+DESCARTAVEL",
+        "FACA+DESCARTAVEL", "COLHER+DESCARTAVEL", "TALHER+DESCARTAVEL", "PALITO+DENTE", "PALITO+SANDUICHE", "PALITO+BAMBU", "PRATO+ACRILICO",
+        "PRATO+PLASTICO", "PRATOS+PLASTICOS", "PRATO+PAPELAO", "PRATO+ISOPOR", "PRATOS+DESCARTAVEL",
+        "GARFO+PLASTICO", "COLHER+PLASTICA", "COLHER+SOBREMESA"]),
+    ("Papel Higienico Toalhas e Guardanapos", ["HIGIENICO", "GUARDANAPO", "GUARDANAPOS", "INTERFOLHA",
+        "PAPEL+TOALHA", "TOALHA+PAPEL"]),
+    ("Papelaria e Material Escolar", ["CADERNO", "CANETA", "LAPIS", "BORRACHA+ESCOLAR", "APONTADOR",
+        "ESTOJO+ESCOLAR", "COLA+BASTAO", "FITA+CREPE", "FITA+ADESIVA", "DUREX", "GRAMPEADOR", "CLIPS",
+        "ENVELOPE", "RECIBO", "ETIQUETA", "MARCA+TEXTO", "GIZ", "TESOURA", "PINCEL", "CARTOLINA",
+        "PAPEL+SULFITE", "SULFITE", "AGENDA", "REGUA", "MOCHILA"]),
+    ("Eletronicos e Pilhas", ["PILHA", "PILHAS", "BATERIA", "LAMPADA", "EXTENSAO", "CARREGADOR",
+        "CABO+USB", "FONE", "TOMADA", "BENJAMIN", "RELOGIO", "CALCULADORA", "LANTERNA"]),
+    ("Materiais de Construcao", ["ABRACADEIRA", "CADEADO", "PARAFUSO", "BUCHA+PAREDE", "PREGO",
+        "SILICONE+COLA", "VEDA", "TORNEIRA", "SIFAO", "MANGUEIRA", "FITA+VEDA", "DOBRADICA",
+        "FECHADURA", "ARAME", "TELA+PROTECAO", "LONA", "PINCEL+TINTA", "TINTA"]),
+    ("Luvas e EPIs", ["LUVA", "LUVAS", "MASCARA", "AVENTAL", "TOUCA", "PROTETOR+AURICULAR", "BOTA"]),
+    ("Odorizadores e Inseticidas", ["INSETICIDA", "ODORIZADOR", "DESODORIZADOR", "NAFTALINA",
+        "REPELENTE", "RATICIDA", "PEDRA+SANITARIA", "AROMATIZADOR", "RAID", "MORTEIN"]),
+    ("Lavanderia", ["AMACIANTE", "ALVEJANTE", "SABAO", "VANISH", "PERCARBONATO", "VARAL", "CABIDE",
+        "PREGADOR", "TIRA+MANCHAS", "LAVA+ROUPAS", "OMO", "AMIDO+GOMA"]),
+    ("Vassouras Rodos e Baldes", ["VASSOURA", "RODO", "BALDE", "MOP", "ESFREGAO", "PA+LIXO", "VARRE",
+        "ESCOVA+SANITARIA", "ESCOVA+VASO"]),
+    ("Esponjas e Panos", ["ESPONJA", "PANO", "PANOS", "FLANELA", "MICROFIBRA", "PALHA+ACO", "LA+ACO",
+        "BUCHA", "PERFEX", "ESTOPA", "BOMBRIL"]),
+    ("Limpeza Geral", ["DESINFETANTE", "MULTIUSO", "LIMPADOR", "DESENGORDURANTE", "DETERGENTE",
+        "ALCOOL", "SANITARIA", "CLORO", "LUSTRA", "SAPOLIO", "SAPONACEO", "VEJA", "AZULIM",
+        "LIMPA+VIDROS", "CERA+PISO", "AMACIANTE+PISO", "SODA"]),
+    ("Churrasco", ["CHURRASCO", "ESPETO", "CARVAO", "CHURRASQUEIRA", "GRELHA", "ACENDEDOR"]),
+    ("Panelas e Assadeiras", ["PANELA", "FRIGIDEIRA", "CACAROLA", "CALDEIRAO", "ASSADEIRA", "LEITEIRA",
+        "CHALEIRA", "PRESSAO", "WOK", "FORMA+BOLO", "FORMA+PUDIM"]),
+    ("Talheres e Pegadores", ["FAQUEIRO", "TALHER", "TALHERES", "PEGADOR", "ESCUMADEIRA", "CONCHA",
+        "GARFO", "COLHER", "FACA", "FACAS"]),
+    ("Pratos Copos e Xicaras", ["PRATO", "PRATOS", "XICARA", "XICARAS", "CANECA", "TACA", "TACAS",
+        "COPO", "COPOS", "TIGELA", "JARRA", "TRAVESSA", "SOUSPLAT"]),
+    ("Utensilios de Cozinha", ["ABRIDOR", "RALADOR", "RALINHO", "PENEIRA", "ESCORREDOR", "FUNIL",
+        "ESPREMEDOR", "AMASSADOR", "BATEDOR", "MOEDOR", "DESCASCADOR", "TABUA", "COADOR", "SALEIRO",
+        "PILAO", "FOUET", "ESPATULA", "ROLO+MASSA", "CORTADOR", "FATIADOR", "LAVADOR", "MEDIDOR",
+        "ESCORRE", "GARRAFA+TERMICA", "FORMA+GELO"]),
+    ("Potes e Organizadores", ["ORGANIZADOR", "ORGANIZADORA", "POTE", "POTES", "BOMBONIERE",
+        "CAIXA+ORGANIZADORA", "PORTA+MANTIMENTOS", "HERMETICO"]),
+    ("Utilidades Domesticas", ["LIXEIRA", "TAPETE", "CABIDE+ROUPA", "GUARDA+CHUVA", "ESPELHO",
+        "CARRINHO+FEIRA", "FRUTEIRA", "BACIA", "CESTO", "BANQUETA", "ESCADA", "VENTILADOR",
+        "VARAO", "GANCHO", "PASSADEIRA", "MALA"]),
+    ("Higiene e Cuidado Pessoal", ["SHAMPOO", "CONDICIONADOR", "SABONETE", "DESODORANTE", "ESCOVA+DENTE",
+        "CREME+DENTAL", "ABSORVENTE", "FRALDA", "BARBEAR", "COTONETE", "ALGODAO", "LENCO+PAPEL",
+        "HASTE+FLEXIVEL", "PENTE", "CORTADOR+UNHA", "ESMALTE"]),
+    ("Festas e Decoracao", ["BALAO", "BALOES", "VELA", "VELAS", "FITILHO", "CONFETE", "SERPENTINA",
+        "PAPEL+PRESENTE", "SACOLA+PRESENTE", "LACO", "ENFEITE", "CHAPEU+FESTA", "TOALHA+MESA"]),
+    ("Brinquedos e Lazer", ["BRINQUEDO", "BONECA", "CARRINHO+FRICCAO", "BOLA", "PISCINA", "BOIA",
+        "SLIME", "QUEBRA+CABECA", "PIAO", "CHOCALHO", "CORDA+PULAR", "ABELHA+CORDA"]),
+    ("Doces Balas e Snacks", ["BALA", "BALAS", "CHICLETE", "CHOCOLATE", "BOMBOM", "PIPOCA", "PACOCA",
+        "COCADA", "PIRULITO", "SALGADINHO", "BISCOITO", "WAFER", "MARSHMALLOW", "BRIGADEIRO"]),
+    ("Mercearia", ["REFRIGERANTE", "AGUA+MINERAL", "ACUCAR", "CAFE", "ARROZ", "FEIJAO", "MACARRAO",
+        "OLEO+SOJA", "VINAGRE", "FARINHA", "LEITE", "SUCO", "TEMPERO", "MOLHO+TOMATE"]),
+]
+_REGRAS_99_PRONTAS = [(c, [tuple(e.split("+")) for e in exprs]) for c, exprs in _REGRAS_99]
+# Palavras que existem nos dois mundos (um prato pode ser de louça ou descartável): sozinhas valem como
+# palpite, não como certeza, e o parecido-com-outro-produto tem preferência sobre elas.
+_TOKENS_GENERICOS = {"PRATO", "PRATOS", "COPO", "COPOS", "GARFO", "COLHER", "FACA", "FACAS", "TALHER",
+    "TALHERES", "POTE", "POTES", "BANDEJA", "ASSADEIRA", "TACA", "TACAS", "CANECA", "XICARA", "XICARAS",
+    "TIGELA", "JARRA", "BOLA", "VELA", "VELAS", "TESOURA", "PINCEL", "TINTA", "LONA", "BUCHA", "CESTO",
+    "FORMA", "TOUCA", "ESCOVA", "BALA", "BALAS", "LEITE", "AGUA", "PAPEL", "SACO", "SACOS", "TAMPA"}
+
+
+def _regra_cat99(nome):
+    """(categoria, forte) pela palavra-chave do nome, ou (None, False). forte=False quando a palavra
+    serve para mais de um tipo de produto: aí é só um palpite."""
+    toks = set(_tokens_cat(nome))
+    if not toks:
+        return None, False
+    for categoria, exprs in _REGRAS_99_PRONTAS:
+        for e in exprs:
+            if all(t in toks for t in e):
+                return (_cat99_nova(categoria) or categoria), not all(t in _TOKENS_GENERICOS for t in e)
+    return None, False
+
 _CACHE_TREINO = {}
 
 
 def _classificar_nome(treino, nome):
-    """Categoria da 99 por semelhança de nome com os itens que já estão lá."""
+    """Categoria da 99: primeiro as palavras-chave (confiança "regra"), depois semelhança com o catálogo."""
+    por_regra, forte = _regra_cat99(nome)
+    if por_regra and forte:
+        return por_regra, "regra"
     chave = id(treino)
     if _CACHE_TREINO.get("chave") != (chave, len(treino)):
         tok_cat, tok_tot = collections.defaultdict(collections.Counter), collections.Counter()
@@ -3231,7 +3339,7 @@ def _classificar_nome(treino, nome):
             for c, n in tok_cat[t].items():
                 pontos[c] += peso * n / tok_tot[t]
     if not pontos:
-        return None, "baixa"
+        return (por_regra, "media") if por_regra else (None, "baixa")
     top = pontos.most_common(2)
     segundo = top[1][1] if len(top) > 1 else 0
     return top[0][0], ("alta" if top[0][1] >= 2.5 and top[0][1] >= 1.7 * segundo else "media" if top[0][1] >= 1.2 else "baixa")
@@ -3315,14 +3423,19 @@ def plano_99_novo(con, divisor=0.70):
             conf, origem = "alta", "catálogo antigo da 99"
         else:
             cat, conf = _classificar_nome(treino, i["nome"])
-            cat, origem = (cat or ""), ("deduzida pelo nome" if cat else "sem categoria")
-            if cat and conf == "alta":          # dedução nunca entra como certeza
-                conf = "media"
+            if conf == "regra":
+                conf, origem = "alta", "palavra-chave do nome"
+            else:
+                origem = "parecido com outro produto" if cat else "sem categoria"
+                if cat and conf == "alta":      # palpite por semelhança nunca entra como certeza
+                    conf = "media"
+            cat = cat or ""
         itens.append({"ean": str(i["ean"]), "nome": i["nome"], "preco": i["preco"], "qtd": i["qtd"],
                       "categoria": cat, "confianca": conf, "origem_categoria": origem})
     return {"divisor": divisor, "total": len(itens), "exemplos_treino": len(treino),
             "do_catalogo": sum(1 for x in itens if x["origem_categoria"] == "catálogo antigo da 99"),
-            "deduzidos": sum(1 for x in itens if x["origem_categoria"] == "deduzida pelo nome"),
+            "por_regra": sum(1 for x in itens if x["origem_categoria"] == "palavra-chave do nome"),
+            "deduzidos": sum(1 for x in itens if x["origem_categoria"] == "parecido com outro produto"),
             "sem_categoria": sum(1 for x in itens if not x["categoria"]),
             "na_planilha": sum(1 for x in itens if x["categoria"]),
             "conferir": sum(1 for x in itens if x["confianca"] != "alta"),
