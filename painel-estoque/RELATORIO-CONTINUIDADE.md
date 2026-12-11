@@ -1,5 +1,5 @@
 # Relatório de continuidade — Casa de Embalagens Cangaíba
-Atualizado em 7/12/2026. Para continuar em outra sessão: cole este arquivo no início da conversa.
+Atualizado em 11/12/2026. Para continuar em outra sessão: cole este arquivo no início da conversa.
 Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos ou escritos no chat).
 
 ## 1. Como trabalhar com a dona do projeto
@@ -14,7 +14,7 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 ## 2. O sistema
 - Painel local `painel-estoque/` (Python stdlib + SQLite + HTML/JS estático), em `127.0.0.1:8765` no PC dela (Windows); celular via Tailscale.
 - Escopo: controle de estoque, integrado a Nuvemshop, iFood (API de Item, homologada, loja real com travas) e 99Food.
-- Repositório: `raiana77hits/moara.landing.pages`, branch `claude/admiring-euler-upix5g` (tudo commitado e enviado). Entregas em zip cumulativos; último: v9.56 (programa versão 12).
+- Repositório: `raiana77hits/moara.landing.pages`, branch `claude/admiring-euler-upix5g` (tudo commitado e enviado). Entregas em zip cumulativos; último: v9.60 (programa versão 13).
 - Testes usam bancos temporários (variáveis PAINEL_DB, PAINEL_CONFIG, PAINEL_PORTA) e Playwright.
 
 ## 3. O que já foi feito
@@ -60,6 +60,16 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 4. Dados: preço das duas Coala 260 ml (R$ 26,90 × R$ 30,50, decisão dela); EAN suspeitos (Coala 120 ml, Hillo); 438 sem código real; cruzamento de preços do Gestor Z.
 5. Catálogo profissional em fases (nomes, descrições, fotos, piloto).
 6. Só ela: rotacionar token Nuvemshop e Client Secret iFood; leitor por câmera.
+
+**Painel — versões 9.57 a 9.60 (08 a 11/12)**
+- v9.57/9.58: categorias da planilha da 99 reduzidas para 14 (mapa em `static/n99_categorias_map.json`, exemplos em `static/n99_treino.csv`); classificação mais rápida.
+- v9.59: textos mais claros (conectar Nuvemshop, avisos, nomes de botões).
+- v9.60: "Trocar as fotos antigas do site pelas novas" (prévia antiga × nova, só a foto principal, antiga guardada em `backups/fotos_antigas`, máx. 30, desfazer; tabela `fotos_nuvem` guarda a data da foto enviada) e campo **Descrição do produto** (painel; Nuvemshop via "Salvar e enviar ao site"; iFood só em produto novo).
+- Cópia de teste: `iniciar-teste.bat` (porta 8766, banco `dados-teste`, sem chaves) e `PROMPT-TESTE-NAVEGACAO.md`.
+
+**99Food API (11/12):** qualificação aprovada; apps de teste `BR_T_CasaEmbalagens` e `BR_T_CasaEmbalagens2` criados; o App Secret não aparece em nenhum; chamado aberto no Suporte da 99 (aguardando). Falta: Secret, estabelecimento de teste (Ambiente sandbox) e os 3 dados no `config.json`. Envio continua travado no código.
+
+**iFood — achados de 08/12:** funil 2.803 recebidos → 586 integrados (maior perda entre liberados e integrados); exportação de 03/12: 307 itens ativos com estoque 1000, 44 com código interno, 51 com EAN de 14 dígitos, 9 pares de nomes iguais; planilha de revisão `ifood_revisar_duplicados_e_padrao.xlsx`. Ideia aprovada em conceito, não construída: **vínculos** de produto similar (sugestão por nome/preço/estoque, "É o mesmo / Não é"); precisa da exportação nova para ver qual código o iFood usa.
 
 **EM ESPERA (08/12): melhorias do painel vindas do teste de navegação.** Lembrar a dona de retomar. Ordem sugerida: (1) uma escolha só de real/teste no iFood, com cor fixa; (2) trocar alert/confirm por avisos dentro do painel; (3) etiquetas de loja clicáveis no Conferir + "enviado em dd/mm"; (4) importar a planilha de produtos do cliente; (5) tela única "Sincronizar"; (6) lotes sem limite de 50; (7) novo Início; (8) testar a versão celular (390 px). Textos já corrigidos na v9.59.
 
