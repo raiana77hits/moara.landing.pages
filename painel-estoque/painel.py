@@ -55,7 +55,7 @@ STATIC = os.path.join(BASE, "static")
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or "8765")
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "14"     # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "15"     # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = ("nuvemshop", "ifood", "99food")
 
@@ -3324,6 +3324,7 @@ def plano_99_novo(con, divisor=0.70):
             "do_catalogo": sum(1 for x in itens if x["origem_categoria"] == "catálogo antigo da 99"),
             "deduzidos": sum(1 for x in itens if x["origem_categoria"] == "deduzida pelo nome"),
             "sem_categoria": sum(1 for x in itens if not x["categoria"]),
+            "na_planilha": sum(1 for x in itens if x["categoria"]),
             "conferir": sum(1 for x in itens if x["confianca"] != "alta"),
             "categorias": sorted({x["categoria"] for x in itens if x["categoria"]}),
             "lista_novos": itens, "lista_conferir": []}
@@ -3337,7 +3338,7 @@ def revisar_99_novo_csv(plano):
     for x in plano["lista_novos"]:
         if x["confianca"] == "alta":
             continue
-        w.writerow(["SEM CATEGORIA" if not x["categoria"] else "conferir categoria",
+        w.writerow(["FORA DA PLANILHA - escreva a categoria" if not x["categoria"] else "conferir a categoria",
                     x["nome"], x["ean"], x["categoria"], x["origem_categoria"]])
     return "\ufeff" + saida.getvalue()
 
@@ -3392,7 +3393,17 @@ def xlsx_99_editar(plano, teste=False):
 
 
 def xlsx_99_adicionar(plano, teste=False):
-    itens = plano["lista_novos"][:5] if teste else plano["lista_novos"]
+    # "Categoria do item" é obrigatória na 99: item sem categoria fica de fora e vai para a lista de conferir.
+    itens = [n for n in plano["lista_novos"] if n["categoria"]]
+    if teste:                                   # teste: 5 produtos de categorias diferentes, para ver variedade
+        vistas, amostra = set(), []
+        for n in itens:
+            if n["categoria"] not in vistas:
+                vistas.add(n["categoria"])
+                amostra.append(n)
+            if len(amostra) == 5:
+                break
+        itens = amostra or itens[:5]
     if len(itens) > MAX_99:
         raise ValueError("A 99 aceita até %d itens por planilha." % MAX_99)
     linhas = [[n["ean"], n["nome"], "", "", round(n["preco"], 2), n["qtd"], n["categoria"]] for n in itens]

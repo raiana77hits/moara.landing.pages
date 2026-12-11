@@ -571,7 +571,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "14";
+const VERSAO = "15";
 const $ = s => document.querySelector(s);
 const est = {q:"", filtro:"todos", grupo:"", pagina:1, total:0};
 let RESUMO = null;
@@ -927,7 +927,7 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "9.15";
+const BUILD = "9.16";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
@@ -1219,14 +1219,14 @@ async function abrirIfood(){
   const novo99 = (n9n && !n9n.erro) ? `<section style="border:2px solid var(--pri,#8a5a2b)">
       <b>📦 Montar o catálogo da 99 do zero</b>
       <p>Use isto quando a loja da 99 está <b>vazia</b> (catálogo apagado). Gera a planilha de <b>“Adicionar itens em lote”</b> com tudo que você já contou, com o preço ÷ ${String(ifd.divisor).replace(".", ",")} e a categoria de cada produto.</p>
-      <p><b>${num(n9n.total)}</b> produtos prontos para subir · <b>${num(n9n.do_catalogo)}</b> com a categoria que já tinham na 99 · <b>${num(n9n.deduzidos)}</b> com categoria deduzida pelo nome · <b>${num(n9n.sem_categoria)}</b> sem categoria.</p>
+      <p><b>${num(n9n.na_planilha == null ? n9n.total : n9n.na_planilha)}</b> produtos entram na planilha, de ${num(n9n.total)} contados · <b>${num(n9n.do_catalogo)}</b> com a categoria que já tinham na 99 · <b>${num(n9n.deduzidos)}</b> com categoria deduzida pelo nome · <b>${num(n9n.sem_categoria)}</b> sem categoria.</p>
       <p style="font-size:13px;color:var(--muted)">Vão para a lista de conferir <b>${num(n9n.conferir)}</b> itens (tudo que não veio pronto do catálogo antigo). As categorias usadas são só as ${num(n9n.categorias.length)} que existem hoje na sua loja.</p>
-      ${n9n.sem_categoria ? `<p class="erro-msg" style="background:var(--warn-bg);color:var(--warn)">${num(n9n.sem_categoria)} produtos ficaram <b>sem categoria</b>. Baixe a lista para conferir e escreva a categoria na planilha antes de subir.</p>` : ""}
+      ${n9n.sem_categoria ? `<p class="erro-msg" style="background:var(--warn-bg);color:var(--warn)">${num(n9n.sem_categoria)} produtos ficaram <b>sem categoria</b> e por isso <b>não entram na planilha</b> (categoria é obrigatória na 99). Eles estão na <b>lista para conferir</b>: escreva a categoria de cada um e me mande a lista de volta.</p>` : ""}
       ${n9n.amostra.length ? `<div class="rolagem"><table class="mini"><thead><tr><th>Produto</th><th>Estoque</th><th>Preço</th><th>Categoria</th><th>De onde veio</th></tr></thead><tbody>${n9n.amostra.map(i => `<tr><td>${esc(i.nome)}</td><td>${i.qtd}</td><td>${brl99(i.preco)}</td><td>${esc(i.categoria) || '<b style="color:var(--bad)">—</b>'}</td><td><small>${esc(i.origem)}</small></td></tr>`).join("")}</tbody></table></div><small>Mostrando os 12 primeiros.</small>` : ""}
-      <p class="erro-msg" style="background:var(--warn-bg);color:var(--warn)"><b>Faça o teste primeiro:</b> baixe a planilha de teste (5 itens), suba no portal da 99 em <i>Adicionar itens em lote</i> e confira se entraram na categoria certa. Só depois baixe a completa.</p>
+      <p class="erro-msg" style="background:var(--warn-bg);color:var(--warn)"><b>Faça o teste primeiro:</b> baixe a planilha de teste (5 itens de categorias diferentes), suba no portal da 99 em <i>Adicionar itens em lote</i> e confira se entraram na categoria certa. Só depois baixe a completa.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <a class="btn" href="/api/n99/novo.xlsx?${q}&teste=1">Catálogo novo: teste (5)</a>
-        <a class="btn pri" href="/api/n99/novo.xlsx?${q}">Catálogo novo: completa (${num(n9n.total)})</a>
+        <a class="btn pri" href="/api/n99/novo.xlsx?${q}">Catálogo novo: completa (${num(n9n.na_planilha == null ? n9n.total : n9n.na_planilha)})</a>
         <a class="btn" href="/api/n99/novo-revisar.csv?${q}">Lista para conferir (${num(n9n.conferir)})</a></div></section>` : "";
   const resultado99 = !ok99 ? `<section><b>3. O que vai na planilha</b>
       <p>Do painel: <b>${num(p.total)}</b> produtos conferidos ou cadastrados, com preço e código de barras, prontos para a 99. Envie o catálogo da 99 no passo 1 para ver o que muda e liberar as planilhas de <b>Editar</b> e de <b>Novos</b>.</p>${faltas99}</section>` : `<section><b>3. O que vai na planilha</b>

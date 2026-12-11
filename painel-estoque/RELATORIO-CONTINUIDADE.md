@@ -14,7 +14,7 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 ## 2. O sistema
 - Painel local `painel-estoque/` (Python stdlib + SQLite + HTML/JS estático), em `127.0.0.1:8765` no PC dela (Windows); celular via Tailscale.
 - Escopo: controle de estoque, integrado a Nuvemshop, iFood (API de Item, homologada, loja real com travas) e 99Food.
-- Repositório: `raiana77hits/moara.landing.pages`, branch `claude/admiring-euler-upix5g` (tudo commitado e enviado). Entregas em zip cumulativos; último: v9.61 (programa versão 14).
+- Repositório: `raiana77hits/moara.landing.pages`, branch `claude/admiring-euler-upix5g` (tudo commitado e enviado). Entregas em zip cumulativos; último: v9.62 (programa versão 15).
 - Testes usam bancos temporários (variáveis PAINEL_DB, PAINEL_CONFIG, PAINEL_PORTA) e Playwright.
 
 ## 3. O que já foi feito
@@ -48,6 +48,7 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 - `importar_n99_catalogo` agora grava `backups/n99_classificacao_AAAAMMDD_HHMMSS.csv` **antes** do `DELETE FROM n99_catalogo`, para não perder a classificação dos 2.744 produtos. Mesmo assim: **não importar catálogo vazio da 99 no painel**.
 - `static/n99_treino.csv` adaptado às 29 categorias: os 14 rótulos antigos eram mais grossos (ex.: "Cozinha e Mesa" virou cinco categorias), então o rótulo antigo passou a servir de contexto e regras de palavra-chave escolhem a categoria nova dentro dele. Aproveitados **2.286 de 2.744** exemplos (antes só ~277 sobreviviam ao filtro), com exemplos em todas as 29. Script que fez a conversão: `ferramentas/remapear_treino_99.py` (refaça por lá se as categorias da 99 mudarem).
 - Teste da dedução por nome com catálogo vazio: 19 de 20 produtos inventados foram para a categoria certa; o único erro saiu com confiança "média", ou seja, cai na lista de conferir em vez de ir errado.
+- **v9.62 (11/12, depois do teste real):** o teste de 5 itens no portal mostrou 4 produtos com categoria em branco e 1 errado ("A vence maridão multiuso" como Papel Higiênico). Causa: a lista de treino antiga. Correções: (a) categoria é obrigatória na 99, então item sem categoria **não entra mais na planilha** — vai só para a lista de conferir, marcado "FORA DA PLANILHA - escreva a categoria"; (b) a planilha de teste passou a trazer 5 produtos de **categorias diferentes**, em vez dos 5 primeiros em ordem alfabética; (c) a tela mostra quantos entram na planilha, não o total contado. Programa versão 15, tela 9.16.
 - Se faltar o modelo `.xlsx` em `static/modelos/`, o painel agora diz qual arquivo falta e onde baixar, em vez de dar erro técnico. Lembrete: `static/modelos/*.xlsx` existe só no PC dela (é gitignorado) — não procurar no repositório.
 - Testado aqui com banco temporário: prévia 200, CSV de conferência 200, planilha com preço ÷ 0,70 correto, categorias mapeadas, produto desconhecido indo para conferência. A geração do `.xlsx` em si não pôde ser testada no container (falta o modelo).
 
