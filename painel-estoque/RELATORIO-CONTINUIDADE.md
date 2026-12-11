@@ -14,7 +14,7 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 ## 2. O sistema
 - Painel local `painel-estoque/` (Python stdlib + SQLite + HTML/JS estático), em `127.0.0.1:8765` no PC dela (Windows); celular via Tailscale.
 - Escopo: controle de estoque, integrado a Nuvemshop, iFood (API de Item, homologada, loja real com travas) e 99Food.
-- Repositório: `raiana77hits/moara.landing.pages`, branch `claude/admiring-euler-upix5g` (tudo commitado e enviado). Entregas em zip cumulativos; último: v9.60 (programa versão 13).
+- Repositório: `raiana77hits/moara.landing.pages`, branch `claude/admiring-euler-upix5g` (tudo commitado e enviado). Entregas em zip cumulativos; último: v9.61 (programa versão 14).
 - Testes usam bancos temporários (variáveis PAINEL_DB, PAINEL_CONFIG, PAINEL_PORTA) e Playwright.
 
 ## 3. O que já foi feito
@@ -37,6 +37,17 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 
 **Catálogo iFood profissional (diagnóstico, nada implementado)**
 - `painel-estoque/DIAGNOSTICO-CATALOGO-IFOOD.md` (seções 1–12). Exportação de 27/11 (2.787 itens): 51% sem descrição, 38% sem foto, 31% sem marca, 29% nomes em maiúsculas, 10% com abreviação, 29 códigos fora do padrão.
+
+**99Food — catálogo novo do zero (v9.61, 11/12)**
+- Ela apagou o catálogo antigo no portal da 99 e criou **29 categorias novas** (lista fixa em `CATEGORIAS_99`, no `painel.py`). O nome tem de ser idêntico ao do portal.
+- `static/n99_categorias_map.json` reescrito: 34 nomes antigos → as 29 novas. Nomes genéricos das 14 categorias intermediárias (ex.: "Cozinha e Mesa", "Embalagens") **não** foram mapeados de propósito: caem na lista de conferir em vez de ir para a categoria errada.
+- Trava `_cat99_nova`: categoria fora das 29 vira vazio e o produto sai marcado para revisão.
+- Nova seção na aba 99 do diálogo "Planilhas dos apps": **Montar o catálogo da 99 do zero**. Mostra quantos produtos estão prontos, quantos vieram com a categoria do catálogo antigo, quantos foram deduzidos pelo nome e quantos ficaram sem categoria.
+- Três rotas novas: `/api/n99/novo/previa`, `/api/n99/novo.xlsx` (`teste=1` gera só 5 itens) e `/api/n99/novo-revisar.csv` (lista do que precisa conferir).
+- Só entram produtos **contados** (`conferido_em` preenchido), com código de barras válido e preço; preço = Gestor Z ÷ 0,70.
+- `importar_n99_catalogo` agora grava `backups/n99_classificacao_AAAAMMDD_HHMMSS.csv` **antes** do `DELETE FROM n99_catalogo`, para não perder a classificação dos 2.744 produtos. Mesmo assim: **não importar catálogo vazio da 99 no painel**.
+- Se faltar o modelo `.xlsx` em `static/modelos/`, o painel agora diz qual arquivo falta e onde baixar, em vez de dar erro técnico. Lembrete: `static/modelos/*.xlsx` existe só no PC dela (é gitignorado) — não procurar no repositório.
+- Testado aqui com banco temporário: prévia 200, CSV de conferência 200, planilha com preço ÷ 0,70 correto, categorias mapeadas, produto desconhecido indo para conferência. A geração do `.xlsx` em si não pôde ser testada no container (falta o modelo).
 
 ## 4. Achados importantes (relatório do portal iFood Developer, 4/12)
 - `details.imageUrl` e `details.description` existem, sem regras de formato, tamanho ou HTTPS.

@@ -55,7 +55,7 @@ STATIC = os.path.join(BASE, "static")
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or "8765")
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "13"     # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "14"     # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = ("nuvemshop", "ifood", "99food")
 
@@ -3099,11 +3099,27 @@ MODELO_99_ADICIONAR = os.path.join(STATIC, "modelos", "n99_adicionar_modelo.xlsx
 MAX_99 = 3000                      # limite de itens por planilha no portal da 99
 
 
+def _backup_classificacao_99(con):
+    """Guarda nome;código;categoria de tudo que está no catálogo da 99 lido no painel, antes de substituí-lo.
+    É a única cópia da classificação dos produtos: sem ela, recomeçar o catálogo custaria dias."""
+    linhas = con.execute("SELECT nome, ean, categoria FROM n99_catalogo WHERE COALESCE(categoria,'') <> ''").fetchall()
+    if not linhas:
+        return None
+    os.makedirs(backups_dir(), exist_ok=True)
+    caminho = os.path.join(backups_dir(), f"n99_classificacao_{datetime.now():%Y%m%d_%H%M%S}.csv")
+    with open(caminho, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(["nome", "ean", "categoria"])
+        w.writerows([(r["nome"], r["ean"], r["categoria"]) for r in linhas])
+    return caminho
+
+
 def importar_n99_catalogo(con, raw, quem="painel"):
     linhas = ler_xlsx(raw)
     cab = next((i for i, l in enumerate(linhas[:4]) if l and str(l[0] or "").upper().startswith("ID DO ITEM")), None)
     if cab is None or len(linhas[cab]) < 9:
         raise ValueError("Não achei as colunas da 99Food. Use “Baixar dados de todos os itens” no portal da 99.")
+    _backup_classificacao_99(con)      # a classificação antiga vale ouro: salva antes de apagar
     con.execute("DELETE FROM n99_catalogo")
     g = lambda l, i: str(l[i]).strip() if i < len(l) and l[i] is not None else ""
     n = ativos = 0
@@ -3140,11 +3156,25 @@ def _chaves_ean(v):
     return chaves
 
 
+# As 29 categorias criadas na 99Food em 11/12/2026. O nome tem de ser IGUAL ao do portal:
+# categoria diferente é recusada na planilha ou cria categoria repetida.
+CATEGORIAS_99 = [
+    "Limpeza Geral", "Lavanderia", "Vassouras Rodos e Baldes", "Esponjas e Panos", "Sacos de Lixo",
+    "Luvas e EPIs", "Odorizadores e Inseticidas", "Utensílios de Cozinha", "Panelas e Assadeiras",
+    "Pratos Copos e Xícaras", "Talheres e Pegadores", "Churrasco", "Utilidades Domésticas",
+    "Potes e Organizadores", "Embalagens para Alimentos", "Sacos Sacolas e Bobinas",
+    "Forminhas e Embalagens para Doces", "Marmitas e Marmitex", "Copos e Tampas Descartáveis",
+    "Pratos e Talheres Descartáveis", "Papel Higiênico Toalhas e Guardanapos", "Papelaria e Material Escolar",
+    "Mercearia", "Doces Balas e Snacks", "Higiene e Cuidado Pessoal", "Festas e Decoração",
+    "Brinquedos e Lazer", "Eletrônicos e Pilhas", "Materiais de Construção",
+]
+_CAT99_VALIDAS = set(CATEGORIAS_99)
 _MAPA_CAT99 = {}
 
 
 def _cat99_nova(c):
-    """Troca a categoria antiga (30 nomes) pelas 14 categorias novas criadas na 99. Desconhecida fica como está."""
+    """Troca a categoria do catálogo antigo pela categoria nova da 99 (as 29 de CATEGORIAS_99).
+    O que não cair numa das 29 volta vazio: melhor sem categoria (e na lista de conferir) do que errada."""
     if not _MAPA_CAT99:
         try:
             with open(os.path.join(STATIC, "n99_categorias_map.json"), encoding="utf-8") as f:
@@ -3152,18 +3182,32 @@ def _cat99_nova(c):
         except (OSError, ValueError):
             _MAPA_CAT99["_"] = "_"
     c = (c or "").strip()
-    return _MAPA_CAT99.get(c, c)
+    c = _MAPA_CAT99.get(c, c)
+    return c if c in _CAT99_VALIDAS else ""
 
 
 def _treino_99(cat99):
-    """Exemplos nome → categoria nova: os itens do catálogo da 99 + a lista que acompanha o painel."""
+    """Exemplos nome → categoria: o catálogo da 99 guardado no painel, a cópia de segurança mais nova e a
+    lista que acompanha o painel. Só entra exemplo cuja categoria existe hoje na 99 (CATEGORIAS_99)."""
     saida = [(r["nome"], _cat99_nova(r["categoria"])) for r in cat99 if r["categoria"]]
+    if not any(c for _, c in saida):                       # catálogo vazio: usa a cópia de segurança
+        try:
+            copias = sorted(x for x in os.listdir(backups_dir())
+                            if x.startswith("n99_classificacao_") and x.endswith(".csv"))
+        except OSError:
+            copias = []
+        if copias:
+            try:
+                with open(os.path.join(backups_dir(), copias[-1]), encoding="utf-8-sig", newline="") as f:
+                    saida += [(l["nome"], _cat99_nova(l["categoria"])) for l in csv.DictReader(f, delimiter=";")]
+            except (OSError, KeyError, TypeError):
+                pass
     try:
         with open(os.path.join(STATIC, "n99_treino.csv"), encoding="utf-8", newline="") as f:
             saida += [(l["nome"], l["categoria"]) for l in csv.DictReader(f)]
     except OSError:
         pass
-    return saida
+    return [(n, c) for n, c in saida if c in _CAT99_VALIDAS]
 
 
 _CACHE_TREINO = {}
@@ -3253,8 +3297,56 @@ def plano_99(con, divisor=0.70, zerar_nao_contados=False):
             "editar": editar, "lista_conferir": conferir, "lista_novos": novos}
 
 
+def plano_99_novo(con, divisor=0.70):
+    """Catálogo da 99 montado DO ZERO (a loja está vazia): cada produto contado no painel vira uma linha da
+    planilha "Adicionar itens em lote". A categoria vem do catálogo antigo da 99 pelo código de barras; sem
+    isso, o painel deduz pelo nome e marca o item para você conferir. Só leitura: não envia nada."""
+    cat99 = [dict(r) for r in con.execute("SELECT * FROM n99_catalogo")]
+    por_ean = {}
+    for r in cat99:
+        for k in _chaves_ean(r["ean"]):
+            por_ean[k] = r
+    treino = _treino_99(cat99)
+    itens = []
+    for i in planilha_ifood(con, divisor)["itens"]:
+        r = next((por_ean[k] for k in _chaves_ean(i["ean"]) if k in por_ean), None)
+        cat = _cat99_nova(r["categoria"]) if r else ""
+        if cat:
+            conf, origem = "alta", "catálogo antigo da 99"
+        else:
+            cat, conf = _classificar_nome(treino, i["nome"])
+            cat, origem = (cat or ""), ("deduzida pelo nome" if cat else "sem categoria")
+            if cat and conf == "alta":          # dedução nunca entra como certeza
+                conf = "media"
+        itens.append({"ean": str(i["ean"]), "nome": i["nome"], "preco": i["preco"], "qtd": i["qtd"],
+                      "categoria": cat, "confianca": conf, "origem_categoria": origem})
+    return {"divisor": divisor, "total": len(itens), "exemplos_treino": len(treino),
+            "do_catalogo": sum(1 for x in itens if x["origem_categoria"] == "catálogo antigo da 99"),
+            "deduzidos": sum(1 for x in itens if x["origem_categoria"] == "deduzida pelo nome"),
+            "sem_categoria": sum(1 for x in itens if not x["categoria"]),
+            "conferir": sum(1 for x in itens if x["confianca"] != "alta"),
+            "categorias": sorted({x["categoria"] for x in itens if x["categoria"]}),
+            "lista_novos": itens, "lista_conferir": []}
+
+
+def revisar_99_novo_csv(plano):
+    """Lista para você conferir antes de subir: tudo que não veio pronto do catálogo antigo."""
+    saida = io.StringIO()
+    w = csv.writer(saida, delimiter=";")
+    w.writerow(["situacao", "produto", "codigo_de_barras", "categoria_sugerida", "de_onde_veio"])
+    for x in plano["lista_novos"]:
+        if x["confianca"] == "alta":
+            continue
+        w.writerow(["SEM CATEGORIA" if not x["categoria"] else "conferir categoria",
+                    x["nome"], x["ean"], x["categoria"], x["origem_categoria"]])
+    return "\ufeff" + saida.getvalue()
+
+
 def _xlsx_preencher(modelo, linhas, colunas, extra_dimensao):
     """Escreve linhas (listas de valores) a partir da linha 3 do modelo da 99, sem tocar no resto."""
+    if not os.path.exists(modelo):
+        raise ValueError("Falta o arquivo de modelo " + os.path.basename(modelo) + " na pasta static/modelos do painel. "
+                         "Baixe o modelo no portal da 99 (Adicionar/Editar itens em lote) e salve com esse nome.")
     with open(modelo, "rb") as f:
         origem = zipfile.ZipFile(io.BytesIO(f.read()))
     xml = origem.read("xl/worksheets/sheet1.xml").decode("utf-8")
@@ -3294,7 +3386,7 @@ def xlsx_99_editar(plano, teste=False):
     itens = plano["editar"][:5] if teste else plano["editar"]
     if len(itens) > MAX_99:
         raise ValueError("A 99 aceita até %d itens por planilha." % MAX_99)
-    linhas = [[r["id"], r["ean"], r["nome"], r["descricao"], r["id_ext"], _preco_99(r), r["qtd"], _cat99_nova(r["categoria"]),
+    linhas = [[r["id"], r["ean"], r["nome"], r["descricao"], r["id_ext"], _preco_99(r), r["qtd"], _cat99_nova(r["categoria"]) or r["categoria"],
                r["disp"], r["tags"], r["peso"], r["volume"], r["armaz"], r["embal"]] for r in itens]
     return _xlsx_preencher(MODELO_99_EDITAR, linhas, 14, True)
 
@@ -4815,6 +4907,33 @@ class Handler(BaseHTTPRequestHandler):
                     corpo = xlsx_ifood(plano["itens"][(parte - 1) * LINHAS_POR_PLANILHA: parte * LINHAS_POR_PLANILHA],
                                        qs.get("canal", "shop") if qs.get("canal", "shop") in ("app", "shop", "white") else "shop")
                     tipo, nome = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", f"ifood_planilha_{parte}.xlsx"
+                self.send_response(200)
+                self.send_header("Content-Type", tipo)
+                self.send_header("Content-Length", str(len(corpo)))
+                self.send_header("Content-Disposition", f'attachment; filename="{nome}"')
+                self.end_headers()
+                self.wfile.write(corpo)
+                return
+            if u.path in ("/api/n99/novo/previa", "/api/n99/novo.xlsx", "/api/n99/novo-revisar.csv"):
+                try:
+                    divisor = float(str(qs.get("divisor", "0.70")).replace(",", "."))
+                except ValueError:
+                    raise ValueError("Divisor inválido.")
+                plano = plano_99_novo(con, divisor)
+                if u.path == "/api/n99/novo/previa":
+                    r = {k: v for k, v in plano.items() if k not in ("lista_novos", "lista_conferir")}
+                    r["amostra"] = [{"nome": x["nome"], "qtd": x["qtd"], "preco": x["preco"],
+                                     "categoria": x["categoria"], "origem": x["origem_categoria"]}
+                                    for x in plano["lista_novos"][:12]]
+                    return self._json(r)
+                teste = qs.get("teste") == "1"
+                if u.path == "/api/n99/novo-revisar.csv":
+                    corpo, tipo = revisar_99_novo_csv(plano).encode("utf-8"), "text/csv; charset=utf-8"
+                    nome = "99food_catalogo_novo_conferir.csv"
+                else:
+                    corpo = xlsx_99_adicionar(plano, teste)
+                    tipo = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    nome = "99food_catalogo_novo" + ("_teste" if teste else "") + ".xlsx"
                 self.send_response(200)
                 self.send_header("Content-Type", tipo)
                 self.send_header("Content-Length", str(len(corpo)))
