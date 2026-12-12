@@ -5484,6 +5484,24 @@ def montar_xlsx(aba, cabecalhos, linhas, tipos, larguras=None):
     return buf.getvalue()
 
 
+def planilha_gestorz(con, filtro="sem_gestorz", q=""):
+    """Planilha no modelo de importação do Gestor Z com os produtos que ainda não estão lá. Não altera nada."""
+    if filtro not in FILTROS:
+        filtro = "sem_gestorz"
+    where, args = _where(q, filtro, "")
+    cab = ["CODIGO", "GTIN", "DESCRICAO", "CUSTO", "MARGEM", "VENDA", "UN", "NCM", "CEST", "REDUCAO_BASE", "",
+           "GRUPO", "SUBGRUPO", "PESO", "FRACIONAR", "ENVIAR_PARA_BALANCA", "DIAS_DE_VALIDADE", "COD_GRUPO_TRIBUTARIO"]
+    linhas = []
+    for r in con.execute(f"SELECT p.* FROM produtos p WHERE {where} ORDER BY p.nome", args):
+        preco = r["preco_gz"] if r["preco_gz"] else r["preco"]
+        un = (r["unidade"] or "UN").upper()[:3]
+        linhas.append(["", r["ean"] or "", (r["nome"] or "").upper()[:120], r["custo"] or "", "", preco or "", un,
+                       "", "", "", "", r["grupo"] or "", "", "", "", "", "", ""])
+    tipos = ["t", "t", "t", "p", "n", "p", "t", "t", "t", "n", "t", "t", "t", "n", "t", "t", "n", "t"]
+    larg = [10, 16, 48, 10, 9, 10, 6, 12, 10, 14, 3, 22, 14, 8, 11, 20, 16, 22]
+    return "Cadastro_Gestor_Z_%s.xlsx" % _brasilia().strftime("%Y-%m-%d"), montar_xlsx("Plan1", cab, linhas, tipos, larg), len(linhas)
+
+
 MODULOS_XLSX = {"prateleira": "Conferir_Prateleira", "produtos": "Todos_os_Produtos",
                 "divergencias": "Divergencias_e_Alertas", "imagens": "Imagens", "estimado": "Estoque_Estimado"}
 ROTULO_FILTRO = {"todos": "Todos", "nao_conferido": "Falta_conferir", "conferido": "Ja_conferidos", "zerado": "Estoque_zerado",
@@ -5959,6 +5977,15 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/exportar.xlsx":
                 nome_x, corpo = exportar_xlsx(con, qs.get("modulo", "produtos"), qs.get("q", ""),
                                               qs.get("filtro", "todos"), qs.get("grupo", ""))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                self.send_header("Content-Disposition", f'attachment; filename="{nome_x}"')
+                self.send_header("Content-Length", str(len(corpo)))
+                self.end_headers()
+                self.wfile.write(corpo)
+                return
+            if u.path == "/api/gestorz/planilha.xlsx":
+                nome_x, corpo, _n = planilha_gestorz(con, qs.get("filtro", "sem_gestorz"), qs.get("q", ""))
                 self.send_response(200)
                 self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
                 self.send_header("Content-Disposition", f'attachment; filename="{nome_x}"')
