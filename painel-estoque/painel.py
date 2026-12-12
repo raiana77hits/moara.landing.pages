@@ -2400,7 +2400,7 @@ def _fila_trabalhar():
             texto = f"{job['nome'][:50]}: " + (_ROT_ACAO.get(job["acao"], "feito") if ok else (" | ".join(falhas) or "nada foi gravado"))
         with _FILA_LOCK:
             FILA["seq"] += 1
-            FILA["resultados"].append({"id": FILA["seq"], "ok": ok, "texto": texto})
+            FILA["resultados"].append({"id": FILA["seq"], "ok": ok, "texto": texto, "quando": agora()})
             del FILA["resultados"][:-50]
 
 
@@ -2428,6 +2428,7 @@ def fila_entrar(con, pid, acao, valor, quem):
 def fila_estado(desde):
     with _FILA_LOCK:
         return {"pendentes": len(FILA["jobs"]), "atual": FILA["atual"],
+                "espera": [j["nome"] for j in FILA["jobs"]], "historico": FILA["resultados"][-30:][::-1],
                 "resultados": [r for r in FILA["resultados"] if r["id"] > desde], "ultimo": FILA["seq"]}
 
 

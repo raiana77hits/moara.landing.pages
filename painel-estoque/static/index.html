@@ -547,6 +547,7 @@ body[data-mod] .mod-barra.geral{display:none}
 @media (max-width:900px){.layout{padding:0!important}.mod-barra{padding:0 12px}.filtrar-menu.largo{min-width:min(320px,88vw)}}
 #toasts{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;max-width:92vw}
 .toast{background:#1f2937;color:#fff;padding:12px 18px;border-radius:10px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.3);max-width:92vw}
+.badge-fila{background:#dc2626;color:#fff;border-radius:9px;padding:0 7px;font-size:12px;margin-left:6px}.badge-fila:empty{display:none}
 .toast.ruim{background:#991b1b}
 #fila-ind{position:fixed;right:14px;bottom:14px;z-index:99998;background:#1f2937;color:#fff;border-radius:999px;padding:8px 14px;font-size:13px;display:none}
 </style>
@@ -581,6 +582,7 @@ body[data-mod] .mod-barra.geral{display:none}
       </div>
     </div>
 
+    <button class="s-item" data-acao="#b-fila"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span class="t">Fila de ações <b id="fila-n" class="badge-fila"></b></span></button>
     <button class="s-item" data-acao="#b-cats"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span class="t">Categorias</span></button>
 
     <div class="s-grupo" data-g="ferr">
@@ -858,6 +860,11 @@ body[data-mod] .mod-barra.geral{display:none}
 </dialog>
 
 <div id="toasts" role="status" aria-live="polite"></div><div id="fila-ind"></div>
+<button id="b-fila" hidden></button>
+<dialog id="dfila">
+  <div class="topo"><h3>Fila de ações</h3><button id="fl-x">Fechar</button></div>
+  <div class="corpo imp" id="fl-corpo"></div>
+</dialog>
 <dialog id="dlote">
   <div class="topo"><h3>Nome, descrição e categoria</h3><button id="lt-x">Fechar</button></div>
   <div class="corpo imp" id="lt-corpo"></div>
@@ -2430,7 +2437,18 @@ function avisar(texto, ruim){
   const t = document.createElement("div"); t.className = "toast" + (ruim ? " ruim" : ""); t.textContent = texto;
   $("#toasts").appendChild(t); setTimeout(() => t.remove(), ruim ? 7000 : 3000);
 }
-let filaUltimo = 0, filaIv = null;
+let filaUltimo = 0, filaIv = null, filaTela = null;
+function desenharFila(f){
+  const n = (f.atual ? 1 : 0) + f.pendentes; $("#fila-n").textContent = n || "";
+  const c = $("#fl-corpo"); if(!c || !$("#dfila").open) return;
+  c.innerHTML = `<section><b>Agora</b>${f.atual ? `<p>⏳ ${esc(f.atual)}</p>` : "<p>Nada rodando.</p>"}</section>
+  <section><b>Esperando (${f.pendentes})</b>${f.espera.length ? f.espera.map((x, i) => `<p>${i + 1}. ${esc(x)}</p>`).join("") : "<p>Ninguém na espera.</p>"}</section>
+  <section><b>Já feitas</b>${f.historico.length ? f.historico.map(r => `<p style="color:${r.ok ? "inherit" : "#b91c1c"}">${r.ok ? "✔" : "✖"} <small>${esc((r.quando || "").slice(11, 16))}</small> ${esc(r.texto)}</p>`).join("") : "<p>Ainda nada nesta sessão do painel.</p>"}</section>`;
+}
+async function atualizarFila(){ try{ desenharFila(await api("/api/fila?desde=" + filaUltimo)); }catch(e){} }
+$("#b-fila").onclick = () => { $("#dfila").showModal(); atualizarFila(); filaTela = setInterval(atualizarFila, 2000); };
+$("#fl-x").onclick = () => { $("#dfila").close(); };
+$("#dfila").addEventListener("close", () => { clearInterval(filaTela); filaTela = null; });
 function filaAcompanhar(msg){ avisar(msg || "Na fila. Pode fechar a janela e continuar trabalhando."); vigiarFila(); }
 function reabrirJanelas(){   // atualiza a janela que estiver aberta quando uma tarefa termina
   const mapa = {"#dsync": () => desenharSync(), "#dcad": () => abrirCadastrar(), "#dpub": () => abrirPublicar(pu.dia), "#docu": () => abrirOcultar(),
@@ -2443,6 +2461,7 @@ async function vigiarFila(){
     try{
       const f = await api("/api/fila?desde=" + filaUltimo);
       f.resultados.forEach(r => { avisar(r.texto, !r.ok); filaUltimo = Math.max(filaUltimo, r.id); });
+      desenharFila(f);
       const ind = $("#fila-ind");
       if(f.pendentes || f.atual){ ind.style.display = "block"; ind.textContent = `Fila: ${f.atual ? "trabalhando em " + f.atual.slice(0, 28) : ""}${f.pendentes ? " · " + f.pendentes + " esperando" : ""}`; }
       else { ind.style.display = "none"; }
@@ -2451,7 +2470,7 @@ async function vigiarFila(){
     }catch(e){}
   }, 2000);
 }
-(async () => { try{ const f = await api("/api/fila?desde=0"); filaUltimo = f.ultimo; if(f.pendentes || f.atual) vigiarFila(); }catch(e){} })();
+(async () => { try{ const f = await api("/api/fila?desde=0"); filaUltimo = f.ultimo; desenharFila(f); if(f.pendentes || f.atual) vigiarFila(); }catch(e){} })();
 
 /* ------------------------------------------------ edição em lote: nome, descrição, categoria */
 const lt = {filtro:"todos", q:"", ultimo:""};
