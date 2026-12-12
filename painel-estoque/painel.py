@@ -2341,11 +2341,37 @@ def aplicar_item_site(pid, acao, valor, quem, progresso):
         con.close()
 
 
-# ------------------------------------------------ fila de ações de produto (rodam uma por vez, em segundo plano)
+# ------------------------------------------------ fila de tarefas (rodam uma por vez, em segundo plano)
 FILA = {"jobs": collections.deque(), "resultados": [], "seq": 0, "atual": "", "ativa": False}
 _FILA_LOCK = threading.Lock()
 _ROT_ACAO = {"ativar": "ativado no site", "ocultar": "ocultado do site", "cadastrar": "cadastrado no site",
              "cadastrar_ativar": "cadastrado e ativado no site", "foto": "foto enviada ao site", "preco": "preço gravado no site"}
+_ROT_TAREFA = {"aplicar_nuvemshop": "Estoque no site", "desfazer_nuvemshop": "Desfazer estoque", "aplicar_cadastrar": "Cadastro de produtos",
+               "desfazer_cadastrar": "Desfazer cadastro", "aplicar_lote_site": "Edição em lote", "desfazer_lote_site": "Desfazer edição em lote",
+               "aplicar_precos_site": "Preço no site", "desfazer_precos_site": "Desfazer preço", "aplicar_ocultar": "Ocultar do site",
+               "desfazer_ocultar": "Desfazer ocultação", "aplicar_publicar": "Publicar no site", "desfazer_publicar": "Desfazer publicação",
+               "aplicar_fotos_substituir": "Troca de fotos", "desfazer_fotos_substituir": "Desfazer troca de fotos",
+               "aplicar_fotos": "Envio de fotos", "desfazer_fotos": "Desfazer fotos", "_sync_pedidos_tarefa": "Leitura dos pedidos",
+               "_ler_nuvemshop": "Leitura da Nuvemshop"}
+
+
+def _resumir(rotulo, r, erro=""):
+    """Texto curto do aviso e se deu certo."""
+    if erro:
+        return False, f"{rotulo}: não deu certo ({erro})"
+    r = r if isinstance(r, dict) else {}
+    falhas = r.get("falharam") or []
+    if "gravados" in r:
+        txt = f"{r['gravados']} feito(s)"
+    elif "produtos" in r:
+        txt = f"{r['produtos']} produtos lidos"
+    elif "pedidos" in r:
+        txt = f"{r['pedidos']} pedidos lidos"
+    else:
+        txt = "concluído"
+    if falhas:
+        txt += f" · {len(falhas)} com erro: " + " | ".join(str(x) for x in falhas[:3])
+    return (not falhas), f"{rotulo}: {txt}"
 
 
 def _fila_trabalhar():
@@ -2355,42 +2381,48 @@ def _fila_trabalhar():
                 FILA["ativa"] = False
                 FILA["atual"] = ""
                 return
-            job = FILA["jobs"][0]
-        if TAREFA["rodando"]:                      # há outra tarefa longa do painel: espero ela terminar
-            time.sleep(1.5)
-            continue
-        with _FILA_LOCK:
-            FILA["jobs"].popleft()
+            job = FILA["jobs"].popleft()
             FILA["atual"] = job["nome"]
-        TAREFA.update(rodando=True, msg=f"Fila: {job['nome'][:40]}…", erro="", resultado=None)
-        ok, texto = False, ""
+        TAREFA.update(rodando=True, msg=f"{job['nome'][:50]}…", erro="", resultado=None)
+        erro, r = "", None
         try:
-            r = aplicar_item_site(job["pid"], job["acao"], job["valor"], job["quem"], lambda m: TAREFA.update(msg=m))
-            falhas = r.get("falharam") or []
-            ok = bool(r.get("gravados")) and not falhas
-            texto = f"{job['nome'][:50]}: " + (_ROT_ACAO.get(job["acao"], "feito") if ok else (" | ".join(falhas) or "nada foi gravado"))
+            r = job["run"](lambda m: TAREFA.update(msg=m))
+            TAREFA["resultado"] = r
         except Exception as e:  # noqa: BLE001
-            texto = f"{job['nome'][:50]}: não deu certo ({e})"
+            erro = str(e)
+            TAREFA["erro"] = erro
         finally:
             TAREFA["rodando"] = False
+        ok, texto = _resumir(job["rotulo"], r, erro)
+        if job.get("item") and not erro:
+            falhas = (r or {}).get("falharam") or []
+            ok = bool((r or {}).get("gravados")) and not falhas
+            texto = f"{job['nome'][:50]}: " + (_ROT_ACAO.get(job["acao"], "feito") if ok else (" | ".join(falhas) or "nada foi gravado"))
         with _FILA_LOCK:
             FILA["seq"] += 1
             FILA["resultados"].append({"id": FILA["seq"], "ok": ok, "texto": texto})
             del FILA["resultados"][:-50]
 
 
-def fila_entrar(con, pid, acao, valor, quem):
-    nome = con.execute("SELECT nome FROM produtos WHERE id=?", (pid,)).fetchone()
-    if not nome:
-        raise ValueError("Produto não encontrado.")
+def _fila_add(chave, nome, rotulo, run, **extra):
     with _FILA_LOCK:
-        if any(j["pid"] == pid for j in FILA["jobs"]) or (FILA["atual"] and FILA["atual"] == nome[0]):
-            raise ValueError("Este produto já está na fila.")
-        FILA["jobs"].append({"pid": pid, "acao": acao, "valor": valor, "quem": quem, "nome": nome[0]})
+        if any(j["chave"] == chave for j in FILA["jobs"]):
+            raise ValueError("Isto já está na fila.")
+        FILA["jobs"].append({"chave": chave, "nome": nome, "rotulo": rotulo, "run": run, **extra})
         if not FILA["ativa"]:
             FILA["ativa"] = True
             threading.Thread(target=_fila_trabalhar, daemon=True).start()
         return {"ok": True, "na_fila": len(FILA["jobs"])}
+
+
+def fila_entrar(con, pid, acao, valor, quem):
+    nome = con.execute("SELECT nome FROM produtos WHERE id=?", (pid,)).fetchone()
+    if not nome:
+        raise ValueError("Produto não encontrado.")
+    if FILA["atual"] == nome[0]:
+        raise ValueError("Este produto já está sendo feito.")
+    return _fila_add(("item", pid), nome[0], nome[0], lambda prog: aplicar_item_site(pid, acao, valor, quem, prog),
+                     item=True, acao=acao)
 
 
 def fila_estado(desde):
@@ -5607,20 +5639,10 @@ TAREFA = {"rodando": False, "msg": "", "erro": "", "resultado": None}
 
 
 def _tarefa(funcao, *args):
-    """Roda uma tarefa longa em segundo plano; a tela acompanha por /api/tarefa."""
-    def correr():
-        TAREFA.update(rodando=True, msg="Começando…", erro="", resultado=None)
-        try:
-            TAREFA["resultado"] = funcao(*args, lambda m: TAREFA.update(msg=m))
-            TAREFA["msg"] = "Concluído"
-        except Exception as e:  # noqa: BLE001 - a mensagem vai para a tela
-            TAREFA["erro"] = str(e)
-        finally:
-            TAREFA["rodando"] = False
-    if TAREFA["rodando"]:
-        raise ValueError("Já tem uma tarefa em andamento. Espere terminar.")
-    TAREFA["rodando"] = True
-    threading.Thread(target=correr, daemon=True).start()
+    """Põe uma tarefa longa na fila (uma por vez, em segundo plano). A tela é avisada por /api/fila."""
+    nome = getattr(funcao, "__name__", "tarefa")
+    rotulo = _ROT_TAREFA.get(nome, nome)
+    return _fila_add((nome, repr(args)), rotulo, rotulo, lambda prog: funcao(*args, prog))
 
 
 def _sync_pedidos_tarefa(progresso):
@@ -5631,19 +5653,12 @@ def _sync_pedidos_tarefa(progresso):
         con.close()
 
 
-def _rodar_sync():
-    TAREFA.update(rodando=True, msg="Conectando na Nuvemshop", erro="", resultado=None)
+def _ler_nuvemshop(progresso):
+    con = conectar()
     try:
-        con = conectar()
-        try:
-            TAREFA["resultado"] = sync_nuvemshop(con, lambda m: TAREFA.update(msg=m), completo=True)
-        finally:
-            con.close()
-        TAREFA["msg"] = "Concluído"
-    except Exception as e:  # noqa: BLE001 - a mensagem vai para a tela
-        TAREFA["erro"] = str(e)
+        return sync_nuvemshop(con, progresso, completo=True)
     finally:
-        TAREFA["rodando"] = False
+        con.close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -6199,11 +6214,13 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/importar/painel":
                 return self._json(importar_painel(con, self._corpo()))
             if u.path == "/api/sync/pedidos":
-                _tarefa(lambda prog: _sync_pedidos_tarefa(prog))
+                _tarefa(_sync_pedidos_tarefa)
                 return self._json({"ok": True})
             if u.path == "/api/sync/nuvemshop":
-                if not TAREFA["rodando"]:
-                    threading.Thread(target=_rodar_sync, daemon=True).start()
+                try:
+                    _tarefa(_ler_nuvemshop)
+                except ValueError:
+                    pass
                 return self._json({"ok": True})
             self._json({"erro": "Não encontrado."}, 404)
         except (ValueError, KeyError) as e:

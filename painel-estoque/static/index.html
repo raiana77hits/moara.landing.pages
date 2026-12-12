@@ -1692,18 +1692,7 @@ async function desfazerSync(arquivo){
     acompanhar("desfeito");
   }catch(e){ $("#s-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
 }
-function acompanhar(verbo){
-  const iv = setInterval(async () => {
-    const s = await api("/api/tarefa");
-    if(s.rodando){ $("#s-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
-    clearInterval(iv); const aberto = $("#dsync").open;
-    if(s.erro){ avisar("Não deu certo (tarefa do estoque): " + s.erro, true); $("#s-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {}; avisar("Pronto (tarefa do estoque): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
-    sinc.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} ${verbo}${r.gravados === 1 ? "" : "s"} e conferidos na loja${r.pulados ? " · " + num(r.pulados) + " pulados (já estavam certos ou mudaram)" : ""}.${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Não gravou: " + esc(r.falharam.join("; ")) : ""}</div>`;
-    $("#s-andamento").innerHTML = sinc.ultimo;
-    carregarResumo(); carregar(); if(aberto) desenharSync();
-  }, 1500);
-}
+function acompanhar(verbo){ filaAcompanhar(); }
 
 async function enviar(input, url){
   const f = input.files[0]; if(!f) return;
@@ -1718,28 +1707,12 @@ async function enviar(input, url){
 $("#f-gz").onchange = e => enviar(e.target, "/api/importar/gestorz");
 $("#f-pn").onchange = e => enviar(e.target, "/api/importar/painel");
 $("#i-ped").onclick = async () => {
-  $("#i-ped").disabled = true; $("#msg").textContent = "Lendo os pedidos do site…";
-  try{
-    await api("/api/sync/pedidos", {method:"POST"});
-    const iv = setInterval(async () => {
-      const s = await api("/api/tarefa");
-      $("#msg").textContent = s.erro ? "Não deu certo: " + s.erro : s.msg;
-      if(!s.rodando){ clearInterval(iv); $("#i-ped").disabled = false; if(s.resultado) $("#msg").textContent = `Pronto: ${s.resultado.pedidos} pedidos lidos. O estoque estimado foi recalculado.`; carregarResumo(); carregar(); }
-    }, 1500);
-  }catch(e){ $("#i-ped").disabled = false; $("#msg").textContent = "Não deu certo: " + e.message; }
+  try{ await api("/api/sync/pedidos", {method:"POST"}); filaAcompanhar("Na fila: ler os pedidos do site."); }
+  catch(e){ avisar("Não deu certo: " + e.message, true); }
 };
 $("#i-nuvem").onclick = async () => {
-  $("#i-nuvem").disabled = true;
-  await api("/api/sync/nuvemshop", {method:"POST"});
-  const iv = setInterval(async () => {
-    const s = await api("/api/tarefa");
-    $("#msg").textContent = s.erro ? "Não deu certo: " + s.erro : s.msg;
-    if(!s.rodando){
-      clearInterval(iv); $("#i-nuvem").disabled = false;
-      if(s.resultado) $("#msg").textContent = `Pronto: ${s.resultado.produtos} produtos e ${s.resultado.variacoes} variações lidos; ${s.resultado.sem_par} sem par no cadastro.`;
-      carregarResumo(); carregar();
-    }
-  }, 1500);
+  try{ await api("/api/sync/nuvemshop", {method:"POST"}); filaAcompanhar("Na fila: ler a Nuvemshop (leva cerca de 1 minuto)."); }
+  catch(e){ avisar("Não deu certo: " + e.message, true); }
 };
 
 /* ------------------------------------------------ cruzamento de preços (o Gestor Z manda) */
@@ -2317,17 +2290,7 @@ async function desfazerCadastrar(arquivo){
     acompanharCadastrar("apagado");
   }catch(e){ $("#c-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
 }
-function acompanharCadastrar(verbo){
-  const iv = setInterval(async () => {
-    const s = await api("/api/tarefa");
-    if(s.rodando){ $("#c-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
-    clearInterval(iv); const aberto = $("#dcad").open;
-    if(s.erro){ avisar("Não deu certo (cadastro): " + s.erro, true); $("#c-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {}; avisar("Pronto (cadastro): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
-    ca.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} produto${r.gravados === 1 ? "" : "s"} ${verbo}${r.gravados === 1 ? "" : "s"}${r.pulados ? " · " + num(r.pulados) + " pulado(s)" : ""}.${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Atenção: " + esc(r.falharam.join("; ")) : ""}</div>`;
-    if(aberto){ abrirCadastrar(); } else { carregarResumo(); carregar(); }
-  }, 1500);
-}
+function acompanharCadastrar(verbo){ filaAcompanhar(); }
 
 /* ------------------------------------------------ publicar produtos no site */
 const pu = {sel:new Set(), ultimo:"", dia:""};
@@ -2392,17 +2355,7 @@ async function desfazerPublicar(arquivo){
     acompanharPublicar("ocultado");
   }catch(e){ $("#p-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
 }
-function acompanharPublicar(verbo){
-  const iv = setInterval(async () => {
-    const s = await api("/api/tarefa");
-    if(s.rodando){ $("#p-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
-    clearInterval(iv); const aberto = $("#dpub").open;
-    if(s.erro){ avisar("Não deu certo (publicação): " + s.erro, true); $("#p-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {}; avisar("Pronto (publicação): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
-    pu.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} produto${r.gravados === 1 ? "" : "s"} ${verbo}${r.gravados === 1 ? "" : "s"}${r.pulados ? " · " + num(r.pulados) + " pulado(s) (mudaram desde a prévia)" : ""}.${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Não deu certo: " + esc(r.falharam.join("; ")) : ""}</div>`;
-    if(aberto){ abrirPublicar(pu.dia); } else { carregarResumo(); carregar(); }
-  }, 1500);
-}
+function acompanharPublicar(verbo){ filaAcompanhar(); }
 
 
 /* ------------------------------------------------ Nuvemshop: hub + ocultar */
@@ -2469,17 +2422,7 @@ async function desfazerOcultar(arquivo){
     acompanharOcultar("publicado");
   }catch(e){ $("#o-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
 }
-function acompanharOcultar(verbo){
-  const iv = setInterval(async () => {
-    const s = await api("/api/tarefa");
-    if(s.rodando){ $("#o-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
-    clearInterval(iv); const aberto = $("#docu").open;
-    if(s.erro){ avisar("Não deu certo (ocultação): " + s.erro, true); $("#o-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {}; avisar("Pronto (ocultação): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
-    oc.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} produto(s) ${verbo}(s).${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Não deu certo: " + esc(r.falharam.join(" | ")) : ""}</div>`;
-    if(aberto){ abrirOcultar(); } else { carregarResumo(); carregar(); }
-  }, 1500);
-}
+function acompanharOcultar(verbo){ filaAcompanhar(); }
 
 
 /* ------------------------------------------------ avisos rápidos (3 s) e fila de ações */
@@ -2488,6 +2431,12 @@ function avisar(texto, ruim){
   $("#toasts").appendChild(t); setTimeout(() => t.remove(), ruim ? 7000 : 3000);
 }
 let filaUltimo = 0, filaIv = null;
+function filaAcompanhar(msg){ avisar(msg || "Na fila. Pode fechar a janela e continuar trabalhando."); vigiarFila(); }
+function reabrirJanelas(){   // atualiza a janela que estiver aberta quando uma tarefa termina
+  const mapa = {"#dsync": () => desenharSync(), "#dcad": () => abrirCadastrar(), "#dpub": () => abrirPublicar(pu.dia), "#docu": () => abrirOcultar(),
+                "#dprc": () => abrirPrecos(), "#dfsub": () => abrirFotosSubst(), "#dfoto": () => abrirFotos(), "#dlote": () => abrirLote()};
+  for(const [id, fn] of Object.entries(mapa)){ const d = $(id); if(d && d.open){ try{ fn(); }catch(e){} } }
+}
 async function vigiarFila(){
   if(filaIv) return;
   filaIv = setInterval(async () => {
@@ -2497,7 +2446,7 @@ async function vigiarFila(){
       const ind = $("#fila-ind");
       if(f.pendentes || f.atual){ ind.style.display = "block"; ind.textContent = `Fila: ${f.atual ? "trabalhando em " + f.atual.slice(0, 28) : ""}${f.pendentes ? " · " + f.pendentes + " esperando" : ""}`; }
       else { ind.style.display = "none"; }
-      if(f.resultados.length){ try{ carregarResumo(); carregar(); }catch(e){} }
+      if(f.resultados.length){ try{ carregarResumo(); carregar(); reabrirJanelas(); }catch(e){} }
       if(!f.pendentes && !f.atual && !f.resultados.length){ clearInterval(filaIv); filaIv = null; }
     }catch(e){}
   }, 2000);
@@ -2569,18 +2518,7 @@ async function desfazerLote(arquivo){
   try{ await api("/api/nuvemshop/lote/desfazer", {method:"POST", body:JSON.stringify({arquivo, quem:quemContando()})}); acompanharLote("restaurado"); }
   catch(e){ $("#lt-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
 }
-function acompanharLote(verbo){
-  const iv = setInterval(async () => {
-    const s = await api("/api/tarefa");
-    if(s.rodando){ $("#lt-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
-    clearInterval(iv); const aberto = $("#dlote").open;
-    if(s.erro){ avisar("Não deu certo (edição em lote): " + s.erro, true); $("#lt-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {}, ruim = r.falharam && r.falharam.length;
-    avisar("Pronto (edição em lote): " + num(r.gravados || 0) + " feito(s)" + (ruim ? " · " + r.falharam.length + " com erro" : ""), !!ruim);
-    lt.ultimo = `<div class="${ruim ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} produto(s) ${verbo}(s).${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${ruim ? "<br>Não deu certo: " + esc(r.falharam.join(" | ")) : ""}</div>`;
-    if(aberto) abrirLote(); else { try{ carregarResumo(); carregar(); }catch(e){} }
-  }, 1500);
-}
+function acompanharLote(verbo){ filaAcompanhar(); }
 
 /* ------------------------------------------------ um produto: ativar / ocultar / cadastrar na Nuvemshop */
 $("#it-x").onclick = () => { $("#ditem").close(); try{ carregarResumo(); carregar(); }catch(e){} };
@@ -2689,17 +2627,7 @@ async function desfazerPrecos(arquivo){
     acompanharPrecos("restaurado");
   }catch(e){ $("#pr-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
 }
-function acompanharPrecos(verbo){
-  const iv = setInterval(async () => {
-    const s = await api("/api/tarefa");
-    if(s.rodando){ $("#pr-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
-    clearInterval(iv); const aberto = $("#dprc").open;
-    if(s.erro){ avisar("Não deu certo (preço e estoque): " + s.erro, true); $("#pr-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {}, ruim = (r.falharam && r.falharam.length) || r.pulados; avisar("Pronto (preço e estoque): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
-    pr.ultimo = `<div class="${ruim ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} produto(s) ${verbo}(s).${r.pulados ? "<br>Pulados (já mudaram): " + num(r.pulados) : ""}${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Não deu certo: " + esc(r.falharam.join(" | ")) : ""}</div>`;
-    if(aberto){ abrirPrecos(); } else { carregarResumo(); carregar(); }
-  }, 1500);
-}
+function acompanharPrecos(verbo){ filaAcompanhar(); }
 
 
 /* ------------------------------------------------ trocar fotos que já estão no site */
@@ -2759,17 +2687,7 @@ async function desfazerFotosSubst(arquivo){
     acompanharFotosSubst("devolvida");
   }catch(e){ $("#fs-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
 }
-function acompanharFotosSubst(verbo){
-  const iv = setInterval(async () => {
-    const s = await api("/api/tarefa");
-    if(s.rodando){ $("#fs-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
-    clearInterval(iv); const aberto = $("#dfsub").open;
-    if(s.erro){ avisar("Não deu certo (troca de fotos): " + s.erro, true); $("#fs-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {}; avisar("Pronto (troca de fotos): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
-    fs_.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} foto(s) ${verbo}(s).${r.pulados ? " " + num(r.pulados) + " pulada(s) (mudaram desde a prévia)." : ""}${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Atenção: " + esc(r.falharam.join(" | ")) : ""}</div>`;
-    if(aberto){ abrirFotosSubst(); } else { carregarResumo(); carregar(); }
-  }, 1500);
-}
+function acompanharFotosSubst(verbo){ filaAcompanhar(); }
 
 /* ------------------------------------------------ enviar fotos para a Nuvemshop */
 const fo = {sel:new Set(), ultimo:""};
@@ -2827,17 +2745,7 @@ async function desfazerFotos(arquivo){
     acompanharFotos("removida");
   }catch(e){ $("#f-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
 }
-function acompanharFotos(verbo){
-  const iv = setInterval(async () => {
-    const s = await api("/api/tarefa");
-    if(s.rodando){ $("#f-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
-    clearInterval(iv); const aberto = $("#dfoto").open;
-    if(s.erro){ avisar("Não deu certo (envio de fotos): " + s.erro, true); $("#f-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {}; avisar("Pronto (envio de fotos): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
-    fo.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} foto${r.gravados === 1 ? "" : "s"} ${verbo}${r.gravados === 1 ? "" : "s"}${r.pulados ? " · " + num(r.pulados) + " pulada(s) (já tinham foto ou mudaram)" : ""}.${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Não deu certo: " + esc(r.falharam.join("; ")) : ""}</div>`;
-    if(aberto){ abrirFotos(); } else { carregarResumo(); carregar(); }
-  }, 1500);
-}
+function acompanharFotos(verbo){ filaAcompanhar(); }
 
 /* ------------------------------------------------ notas e vendas (estoque estimado) */
 const mov = {aba:"importar", estado:"pendente", q:"", pagina:1, contados:true, sel:new Set()};
