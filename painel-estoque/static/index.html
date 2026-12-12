@@ -739,7 +739,7 @@ body[data-mod] .mod-barra.geral{display:none}
     <!-- PRODUTOS -->
     <section class="tela-produtos" id="tela-produtos">
       <div class="pg-cab mod-cab" id="mod-cab"><div class="pg-ic" id="mod-ic"></div><div><h1 id="mod-nome"></h1><p id="mod-sub"></p></div></div>
-      <div class="mod-barra geral" id="geral-barra"><div class="filtrar" id="geral-filtrar"></div></div>
+      <div class="mod-barra geral" id="geral-barra"><div class="filtrar" id="geral-filtrar"></div><button class="pri" id="geral-xlsx"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> <span id="geral-xlsx-t">Baixar Excel</span></button></div>
       <div class="mod-barra" id="mod-barra"><div class="filtrar" id="mod-filtrar"></div><button class="pri" id="mod-xlsx"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> Baixar Excel</button></div>
       <div class="aviso">O que você muda aqui fica neste painel. Só vai para a Nuvemshop quando você usa o botão <b>Nuvemshop (API)</b> (sempre com prévia e desfazer). Para o iFood só vai algo pelo botão <b>iFood (API)</b>, com prévia e confirmação. Nada é enviado à 99Food (só planilha) nem ao Gestor Z.</div>
       <div class="busca">
@@ -1132,6 +1132,11 @@ $("#mod-filtrar").addEventListener("click", e => {
   const b = e.target.closest(".filtrar-menu button"); if(!b) return;
   est.filtro = b.dataset.k; est.pagina = 1; desenharModulo(); desenharNav(); carregar();
 });
+$("#geral-xlsx").onclick = () => baixarArquivo(est.filtro === "sem_gestorz"
+  ? "/api/gestorz/planilha.xlsx?" + new URLSearchParams({q:est.q})
+  : "/api/exportar.xlsx?" + new URLSearchParams({modulo:"produtos", q:est.q, filtro:est.filtro, grupo:est.grupo}));
+function rotuloXlsx(){ const t = $("#geral-xlsx-t"); if(t) t.textContent = est.filtro === "sem_gestorz" ? "Baixar Excel p/ cadastrar no Gestor Z" : "Baixar Excel"; }
+setInterval(rotuloXlsx, 500);
 $("#mod-xlsx").onclick = () => baixarArquivo("/api/exportar.xlsx?" + new URLSearchParams({modulo:est.modulo, q:est.q, filtro:est.filtro, grupo:est.grupo}));
 
 /* Divergências e Alertas: tabela de problemas */
