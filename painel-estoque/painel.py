@@ -5497,9 +5497,45 @@ def planilha_gestorz(con, filtro="sem_gestorz", q="", limite=0):
         un = (r["unidade"] or "UN").upper()[:3]
         linhas.append(["", r["ean"] or "", (r["nome"] or "").upper()[:120], r["custo"] or "", "", preco or "", un,
                        "", "", "", "", r["grupo"] or "", "", "", "", "", "", ""])
+    nome = "Cadastro_Gestor_Z_%s.xlsx" % _brasilia().strftime("%Y-%m-%d")
+    if os.path.exists(MODELO_GESTORZ):   # usa o próprio modelo do Gestor Z, só preenchendo as linhas
+        return nome, _xlsx_do_modelo(linhas), len(linhas)
     tipos = ["t", "t", "t", "p", "n", "p", "t", "t", "t", "n", "t", "t", "t", "n", "t", "t", "n", "t"]
     larg = [10, 16, 48, 10, 9, 10, 6, 12, 10, 14, 3, 22, 14, 8, 11, 20, 16, 22]
-    return "Cadastro_Gestor_Z_%s.xlsx" % _brasilia().strftime("%Y-%m-%d"), montar_xlsx("Plan1", cab, linhas, tipos, larg), len(linhas)
+    return nome, montar_xlsx("Plan1", cab, linhas, tipos, larg), len(linhas)
+
+
+MODELO_GESTORZ = os.path.join(STATIC, "modelos", "gestorz_modelo.xlsx")
+
+
+def _xlsx_do_modelo(linhas):
+    """Copia o modelo oficial do Gestor Z e troca só as linhas de dados (a linha 1 fica como está)."""
+    with open(MODELO_GESTORZ, "rb") as f:
+        origem = zipfile.ZipFile(io.BytesIO(f.read()))
+    xml = origem.read("xl/worksheets/sheet1.xml").decode("utf-8")
+    ini, fim = xml.index("<sheetData>"), xml.index("</sheetData>")
+    linha1 = re.search(r'<row r="1".*?</row>', xml, re.S).group(0)
+    out = [linha1]
+    for i, lin in enumerate(linhas, start=2):
+        cels = []
+        for j, v in enumerate(lin):
+            if v is None or v == "":
+                continue
+            ref = f"{_col_xlsx(j)}{i}"
+            if j in (3, 5):                      # custo, venda
+                cels.append(f'<c r="{ref}" s="6"><v>{round(float(v), 2)}</v></c>')
+            elif j == 1 and str(v).isdigit() and len(str(v)) <= 15:   # GTIN como número, igual ao modelo
+                cels.append(f'<c r="{ref}" s="5"><v>{v}</v></c>')
+            else:
+                t = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(v))
+                cels.append(f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{xml_escape(t)}</t></is></c>')
+        out.append(f'<row r="{i}">' + "".join(cels) + "</row>")
+    novo = xml[:ini] + "<sheetData>" + "".join(out) + xml[fim:]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for item in origem.infolist():
+            z.writestr(item.filename, novo.encode("utf-8") if item.filename == "xl/worksheets/sheet1.xml" else origem.read(item.filename))
+    return buf.getvalue()
 
 
 MODULOS_XLSX = {"prateleira": "Conferir_Prateleira", "produtos": "Todos_os_Produtos",
