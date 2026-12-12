@@ -1,22 +1,23 @@
 <!doctype html>
-<!-- tela-build: 9.7 -->
+<!-- tela-build: 9.7 · RayIntegration (visual) -->
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#9E6A35">
-<title>Painel de Estoque · Casa de Embalagens Cangaíba</title>
+<meta name="theme-color" content="#1D5FBF">
+<title>RayIntegration · Casa de Embalagens Cangaíba</title>
 <style>
 :root{
-  --bg:#F3F5F4;--surface:#fff;--ink:#18252A;--muted:#5A686E;--line:#D8DEDC;
-  --kraft:#9E6A35;--kraft-escuro:#7D5228;--kraft-soft:#F1E6D9;--teal:#2C6A6E;
+  --bg:#F4F6F9;--surface:#fff;--ink:#17212B;--muted:#5B6877;--line:#DCE3EC;
+  --kraft:#1D5FBF;--kraft-escuro:#164A97;--kraft-soft:#E4EEFB;--teal:#1D5FBF;
+  --side:#EAF2FC;--side-line:#D3E1F4;--shadow:0 1px 2px rgba(20,40,80,.06),0 1px 3px rgba(20,40,80,.05);
   --ok:#2E7D4F;--ok-bg:#E3F2E8;--warn:#9A6A00;--warn-bg:#FBF0D2;--bad:#B03A2E;--bad-bg:#F8E1DE;
-  --idle:#5A686E;--idle-bg:#E8ECEB;
+  --idle:#5B6877;--idle-bg:#EAEEF3;
   --mono:ui-monospace,Menlo,Consolas,monospace;
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden}
+body{margin:0;background:#fff;color:var(--ink);font:14.5px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:hidden}
 [hidden]{display:none!important}
 button,.btn{font:600 14px/1.2 inherit;font-family:inherit;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:9px 14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .pri{background:var(--kraft);border-color:var(--kraft);color:#fff}
@@ -28,7 +29,6 @@ header h1{margin:0;font-size:20px}
 .sub{color:var(--muted);font-size:13px}
 .acoes{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 
-.layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px;padding:18px 20px;max-width:1500px;margin:0 auto}
 nav h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
 nav h2:first-child{margin-top:0}
 nav .f{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:0;background:none;padding:7px 8px;font-weight:500;border-radius:4px}
@@ -38,6 +38,9 @@ nav .f b{font:500 12px var(--mono);color:var(--muted)}
 .nav-topo{display:none}
 
 .aviso{background:var(--warn-bg);color:var(--warn);border-radius:6px;padding:9px 12px;margin-bottom:12px;font-size:13px}
+#pb-q,.busca-linha input[type=search]{flex:1 1 360px;min-width:240px;height:52px;padding:0 16px 0 46px;font-size:17px;border:1.5px solid #c9d3e0;border-radius:12px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%236b7a90' stroke-width='2' stroke-linecap='round' viewBox='0 0 24 24'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 15px center;box-shadow:0 1px 2px rgba(15,30,60,.06)}
+#pb-q:focus,.busca-linha input[type=search]:focus{outline:0;border-color:#1a5fc8;box-shadow:0 0 0 4px rgba(26,95,200,.15)}
+#pb-q::placeholder{color:#7a8798}
 .busca-linha{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .busca-linha input[type=search]{flex:1;min-width:200px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:16px;background:var(--surface);color:var(--ink)}
 select{padding:10px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:16px;background:var(--surface);color:inherit}
@@ -73,6 +76,48 @@ select{padding:10px;border:1px solid var(--line);border-radius:6px;font:inherit;
 .est input.salvo{border-color:var(--ok);background:var(--ok-bg)}
 .est input.erro{border-color:var(--bad);background:var(--bad-bg)}
 .est small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.pill.clicavel{cursor:pointer;user-select:none}.pill.clicavel:hover{filter:brightness(.93);outline:2px solid currentColor}
+
+/* ---- ficha de produto (cadastro) */
+#dlg{width:min(1040px,96vw)}
+#dlg[open]{display:flex;flex-direction:column;height:min(92vh,900px)}
+#dlg .corpo{flex:1;min-height:0;max-height:none;gap:14px}
+#dlg .rodape{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line);background:#fff;border-radius:0 0 12px 12px}
+#dlg .rodape .grow{flex:1}
+#dlg .rodape button.pri:disabled{opacity:.45;cursor:not-allowed}
+.aviso-msg{color:#9a6200;font-weight:600}
+.mini-dlg{width:min(560px,94vw)}
+.ficha-topo{display:grid;grid-template-columns:200px 1fr;gap:18px;align-items:start}
+.ficha-esq{display:flex;flex-direction:column;gap:8px;align-items:center}
+.ficha-img{width:200px;height:200px;border:1px solid var(--line);border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:0}
+.ficha-img img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in}
+.ficha-img.vazio{flex-direction:column;gap:8px;color:#6b7a90;border:1.5px dashed #b8c4d6;cursor:pointer;font:600 14px inherit}
+.ficha-img.vazio:hover{border-color:#1a5fc8;color:#1a5fc8;background:#f4f8ff}
+.ficha-img-btns{display:flex;gap:8px}
+.ficha-img-btns button{width:40px;height:36px;padding:0;display:flex;align-items:center;justify-content:center}
+.btn-foto2.pequeno{font-size:13px;padding:6px 10px}
+.fc{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);margin:0}
+.fc>span small{font-weight:400;opacity:.8}
+.fc input,.fc textarea,.fc select{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:15px;color:var(--ink);background:#fff}
+.fc input:focus,.fc textarea:focus,.fc select:focus{outline:0;border-color:#1a5fc8;box-shadow:0 0 0 3px rgba(26,95,200,.15)}
+.fc input[readonly]{background:#f4f6fa}.fc input:disabled{background:#f4f6fa;color:#97a3b6}
+.ficha-dir{display:flex;flex-direction:column;gap:10px}
+.ficha-precos{display:grid;grid-template-columns:1fr 2fr;gap:12px}
+.entrega{display:flex;gap:8px;flex-wrap:wrap}
+.entrega .pe{background:#eef4ff;border-radius:999px;padding:6px 10px;font-size:13px;color:var(--ink)}.entrega .pe.off{background:#f1f3f7;color:#8793a6}
+.ficha-sec h4{margin:0 0 8px;font-size:14px;color:#1a5fc8}
+.ficha-grade{display:grid;gap:10px}.ficha-grade.g5{grid-template-columns:repeat(5,1fr)}.ficha-grade.g3{grid-template-columns:repeat(3,1fr)}.ficha-grade .span2{grid-column:span 2}
+.com-copiar{display:flex;gap:6px}.com-copiar button{white-space:nowrap}
+.ficha-sec.comp{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.ficha-sec.comp summary{cursor:pointer;font-weight:700;color:#1a5fc8}
+.comp-corpo{display:flex;flex-direction:column;gap:14px;margin-top:12px}
+@media (max-width:720px){
+  #dlg[open]{height:100vh}
+  .ficha-topo{grid-template-columns:1fr}.ficha-esq{flex-direction:row;flex-wrap:wrap;justify-content:center}
+  .ficha-precos,.ficha-grade.g5,.ficha-grade.g3{grid-template-columns:1fr 1fr}.ficha-precos{grid-template-columns:1fr}
+  .ficha-grade .span2{grid-column:span 2}
+  #dlg .rodape{position:sticky;bottom:0}
+}
 .canais{display:contents}
 .rot{display:none}
 .pill{display:inline-block;font:600 12px/1.25 inherit;padding:5px 9px;border-radius:999px;margin:1px 0}
@@ -145,7 +190,6 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 .erro-msg{background:var(--bad-bg);color:var(--bad);border-radius:8px;padding:10px 12px;margin-top:8px}
 .bk{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .bk:last-child{border-bottom:0}
-.tela-inicio{display:none}
 .tabbar{display:none}
 #alerta-versao{background:var(--bad);color:#fff;padding:14px 16px;font-size:16px;font-weight:600;line-height:1.35;position:sticky;top:0;z-index:50}
 
@@ -153,16 +197,10 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 @media (max-width:900px){
   html{scroll-padding-bottom:120px;scroll-padding-top:150px}
   body{font-size:17px;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
-  header{display:none}
-  .layout{display:block;padding:0;max-width:none}
   .so-mobile{display:inline-flex}
   .so-desktop{display:none}
   .chips.so-mobile{display:flex;width:100%}
   .aviso{display:none}
-
-  body[data-v="inicio"] .tela-inicio{display:block}
-  body[data-v="inicio"] .tela-produtos{display:none}
-  body[data-v="produtos"] .tela-inicio{display:none}
 
   /* barra de abas */
   .tabbar{display:grid;grid-template-columns:repeat(3,1fr);position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -4px 16px rgba(0,0,0,.06)}
@@ -267,77 +305,318 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 .bloco.fechado h2::after{content:"▸"}
 .bloco.fechado > :not(h2){display:none!important}
 
-/* ======================= computador: página de cartões, igual ao celular ======================= */
+
+/* ======================= RayIntegration: identidade azul e branco ======================= */
+.i{width:1.15em;height:1.15em;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em}
+header.legado{display:none!important}
+button,.btn{border-radius:7px;padding:8px 13px;font-size:13.5px;box-shadow:none}
+button:not(.pri):not(:disabled):hover,.btn:not(.pri):hover{background:var(--bg);border-color:#C7D2E0}
+.pri:hover{background:var(--kraft-escuro);border-color:var(--kraft-escuro)}
+.btn svg,button svg{margin-right:7px}
+input[type=search],select,textarea,.campo input,.edit-box input,.edit-box select,.busca-lista{border-radius:7px}
+
+/* estrutura do aplicativo */
+.app{display:grid;grid-template-columns:var(--sw,252px) minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;overflow-y:auto;overflow-x:hidden;background:var(--side);border-right:1px solid var(--side-line);display:flex;flex-direction:column;z-index:40;transition:width .15s}
+.side-marca{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--side-line);min-height:54px}
+.logo{width:30px;height:30px;border-radius:8px;background:var(--kraft);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;flex:none;letter-spacing:-.02em}
+.side-marca b{display:block;font-size:15.5px;line-height:1.1;color:var(--ink)}
+.side-marca small{display:block;color:var(--muted);font-size:11.5px;line-height:1.2;margin-top:2px}
+.side-nav{padding:10px 10px 16px;display:flex;flex-direction:column;gap:2px;flex:1}
+.s-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;color:#2A3A4D;font:600 13.5px/1.2 inherit;font-family:inherit;padding:9px 10px;border-radius:7px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.s-item:hover{background:rgba(29,95,191,.09)}
+.s-item .i{font-size:17px;color:#3F5F8F}
+.s-item .t{flex:1;overflow:hidden;text-overflow:ellipsis}
+.s-item .seta{font-size:13px;color:#6E83A0;transition:transform .15s}
+.s-grupo.aberto > .s-item .seta{transform:rotate(90deg)}
+.s-item.on{background:var(--kraft);color:#fff}
+.s-item.on .i{color:#fff}
+.s-sub{display:none;flex-direction:column;gap:1px;margin:2px 0 6px 20px;padding-left:10px;border-left:1px solid var(--side-line)}
+.s-grupo.aberto > .s-sub{display:flex}
+.s-sub .s-item{font-weight:500;padding:7px 9px;font-size:13px}
+.s-sub .s-item .t{white-space:normal;line-height:1.25}
+.s-sub .s-item .i{font-size:15px}
+.s-sub .s-item.on{background:var(--kraft-soft);color:var(--kraft);font-weight:700}
+.s-sub .s-item.on .i{color:var(--kraft)}
+.s-rotulo{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:#6E83A0;font-weight:700;padding:12px 10px 4px}
+.s-pe{padding:10px 14px;border-top:1px solid var(--side-line);font-size:11px;color:#6E83A0}
+
+body.side-min{--sw:64px}
+body.side-min .side-marca > div:not(.logo),body.side-min .s-item .t,body.side-min .s-item .seta,body.side-min .s-sub,body.side-min .s-rotulo,body.side-min .s-pe{display:none}
+body.side-min .s-item{justify-content:center;padding:10px 0}
+body.side-min .side-marca{justify-content:center;padding:14px 0}
+
+.conteudo{min-width:0;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:30;height:54px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 20px}
+.topbar .t-menu{padding:7px 8px;border-color:transparent;background:transparent}
+.topbar .t-menu .i{margin:0;font-size:19px}
+.topbar .t-tit{font-weight:700;font-size:15.5px}
+.topbar .t-sep{color:#9AA8BA}
+.topbar .t-loja{color:var(--muted);font-size:13px;white-space:nowrap}
+.topbar .t-datas{margin-left:auto;color:var(--muted);font-size:12px;text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar .t-acoes{display:flex;gap:8px;flex:none}
+.scrim{display:none}
+
+.layout{display:grid;grid-template-columns:216px minmax(0,1fr);gap:18px;padding:18px 22px 40px;max-width:1560px;width:100%;margin:0}
+body:not([data-v="produtos"]) .layout{display:block}
+body:not([data-v="produtos"]) #nav{display:none}
+nav#nav{background:#fff}
+nav .f:hover{background:var(--bg)}
+nav .f.on{background:var(--kraft-soft);color:var(--kraft);font-weight:700}
+.tela-inicio,.tela-produtos,.tela-loja,.tela-alertas,.tela-ferr{display:none}
+body[data-v="inicio"] .tela-inicio{display:block}
+body[data-v="produtos"] .tela-produtos{display:block}
+body[data-v="loja"] .tela-loja{display:block}
+body[data-v="alertas"] .tela-alertas{display:block}
+
+/* painel inicial compacto (sem banner) */
+.dash-topo{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px;border:1px solid var(--line);border-radius:10px;padding:14px 18px;background:#fff;box-shadow:var(--shadow)}
+.dash-id{display:flex;align-items:center;gap:12px;min-width:220px}
+.dash-id .logo{width:40px;height:40px;font-size:19px;border-radius:10px}
+.dash-id h1{margin:0;font-size:20px;line-height:1.1}
+.dash-id p{margin:3px 0 0;color:var(--muted);font-size:13px}
+.dash-topo .btn-grande{display:inline-flex;align-items:center;gap:10px;background:var(--kraft);color:#fff;border-radius:9px;padding:11px 18px;text-decoration:none;font-weight:700;font-size:15px;line-height:1.15;border:0}
+.dash-topo .btn-grande:hover{background:var(--kraft-escuro)}
+.dash-topo .btn-grande .i{font-size:20px;margin:0}
+.dash-topo .btn-grande small{display:block;font-weight:500;font-size:11.5px;color:#DCE9FB;margin-top:1px}
+.busca-grande{display:flex;gap:8px;margin:0 0 0 auto;flex:1 1 320px;max-width:520px}
+.busca-grande input{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;padding:11px 14px;font-size:15px;background:#fff;color:var(--ink)}
+.busca-grande button{border:0;border-radius:9px;background:var(--kraft);color:#fff;font-size:14px;padding:0 20px}
+.bloco{padding:20px 0 0}
+.bloco h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;line-height:1.2;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bloco h2::after{content:"▾";font-size:.9em;color:var(--muted);flex:none;padding:1px 7px;border-radius:6px}
+.bloco h2:hover::after{background:var(--idle-bg)}
+.bloco.fechado h2::after{content:"▸"}
+.bloco.fechado > :not(h2){display:none!important}
+.prog{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 18px;box-shadow:var(--shadow)}
+.prog-num{font-size:14px}
+.prog-num b{font-size:26px;color:var(--kraft);line-height:1}
+.barra{height:9px;background:var(--idle-bg);border-radius:999px;overflow:hidden;margin:10px 0 6px}
+.barra i{display:block;height:100%;width:0;background:var(--kraft);border-radius:999px;transition:width .4s}
+#p-pct{color:var(--muted);font-size:12.5px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border-radius:10px;padding:11px 13px;min-height:0;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow);font-weight:500;font-size:13px}
+.tile .n{font-size:24px;font-weight:800;line-height:1.05}
+.tile .l{font-size:12.5px;line-height:1.25;color:var(--ink);font-weight:600}
+.tile .ic{font-size:22px;line-height:1;color:var(--kraft)}
+.tile .n2{font-size:12px;color:var(--muted)}
+.tile:hover{border-color:#B9CCE6;background:#FBFCFE;transform:none}
+.tile.ok{background:var(--ok-bg);border-color:#BFE0CB}.tile.ok .n{color:var(--ok)}
+.tile.bad{background:var(--bad-bg);border-color:#EBC6C0}.tile.bad .n{color:var(--bad)}
+.tile.warn{background:var(--warn-bg);border-color:#EBDBA8}.tile.warn .n{color:var(--warn)}
+.lojas{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.loja{background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px 15px;display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;box-shadow:var(--shadow)}
+.loja .nm{font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+.loja .nm .i{color:var(--kraft);font-size:18px}
+.loja .tx{color:var(--muted);font-size:12.5px}
+.loja .big{font-size:28px;font-weight:800;color:var(--ok);line-height:1;text-align:right}
+.loja-acoes{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.loja-acoes button{border-radius:7px;padding:8px 6px;font-size:12.5px}
+.bloco.ferramentas{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.bloco.ferramentas h2{grid-column:1/-1;margin-bottom:2px}
+.btn-lista{display:flex;align-items:center;gap:11px;width:100%;background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px 13px;font-size:13.5px;font-weight:600;text-align:left;text-decoration:none;color:var(--ink)}
+.btn-lista:hover{background:var(--kraft-soft);border-color:#B9CCE6}
+.btn-lista .ic{font-size:19px;line-height:1;color:var(--kraft);display:inline-flex}
+.rodape{color:var(--muted);font-size:12px;padding:22px 0 4px;text-align:left}
+.aviso{border-radius:8px}
+
+/* páginas das lojas online e dos alertas */
+.pg-cab{display:flex;align-items:center;gap:13px;margin-bottom:4px}
+.pg-cab .pg-ic{width:42px;height:42px;border-radius:10px;background:var(--kraft-soft);color:var(--kraft);display:grid;place-items:center;font-size:22px}
+.pg-cab h1{margin:0;font-size:21px;line-height:1.1}
+.pg-cab p{margin:3px 0 0;color:var(--muted);font-size:13px}
+.acoes-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}
+.acoes-grade .btn-lista small{display:block;font-weight:500;color:var(--muted);font-size:12px;margin-top:1px}
+
+.chip.on,.abas button.on{background:var(--kraft);border-color:var(--kraft);color:#fff}
+.menu-itens button:hover{background:var(--kraft-soft)}
+dialog{border-radius:12px;box-shadow:0 18px 48px rgba(10,30,70,.28)}
+dialog::backdrop{background:rgba(16,32,58,.45)}
+.topo{background:#fff}
+.imp section{border-radius:8px}
+.mini th{background:#F4F6F9}
+
+/* computador */
 @media (min-width:901px){
-  body{padding-top:62px}
-  header{display:none}
-  #alerta-versao{top:62px}
-  .tabbar{display:flex;position:fixed;top:0;left:0;right:0;z-index:40;height:62px;align-items:center;gap:6px;padding:0 24px;background:var(--surface);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.05)}
-  .tabbar::before{content:"Painel de Estoque";margin-right:auto;font-weight:800;font-size:18px;color:var(--kraft)}
-  .tabbar a{display:flex;align-items:center;gap:8px;padding:10px 20px;border-radius:12px;text-decoration:none;color:var(--muted);font-weight:700;font-size:16px}
-  .tabbar a .ic{font-size:22px;line-height:1}
-  .tabbar a:hover{background:var(--idle-bg)}
-  .tabbar a.on{color:var(--kraft);background:var(--kraft-soft)}
-
-  body[data-v="inicio"] .tela-inicio{display:block}
-  body[data-v="inicio"] .tela-produtos{display:none}
-  body[data-v="produtos"] .tela-inicio{display:none}
-  body[data-v="inicio"] #nav{display:none}
-  body[data-v="inicio"] .layout{display:block;max-width:1280px;padding:0 24px 40px}
-
-  .hero{background:linear-gradient(180deg,var(--kraft) 0%,var(--kraft-escuro) 100%);color:#fff;padding:34px 32px 32px;border-radius:0 0 32px 32px;display:grid;grid-template-columns:1fr 1.5fr;gap:18px 20px;align-items:stretch}
-  .hero-sup,.hero h1,.hero p{grid-column:1/-1}
-  .hero-sup{font-size:12px;letter-spacing:.14em;opacity:.85;font-weight:700}
-  .hero h1{font-size:44px;line-height:1.08;margin:0}
-  .hero p{margin:0 0 6px;font-size:18px;opacity:.92}
-  .btn-grande{display:flex;align-items:center;gap:16px;background:#fff;color:var(--kraft);border-radius:20px;padding:16px 20px;text-decoration:none;font-weight:800;font-size:22px;line-height:1.15;box-shadow:0 8px 20px rgba(0,0,0,.2)}
-  .btn-grande .ic{font-size:42px;line-height:1}
-  .btn-grande small{display:block;font-weight:500;font-size:15px;color:var(--muted);margin-top:3px}
-  .busca-grande{display:flex;gap:8px;margin:0}
-  .busca-grande input{flex:1;min-width:0;border:0;border-radius:16px;padding:0 20px;font-size:18px;background:#fff;color:var(--ink)}
-  .busca-grande button{border:0;border-radius:16px;background:rgba(255,255,255,.22);color:#fff;font-size:18px;padding:0 28px}
-
-  .bloco{padding:30px 0 0}
-  .bloco h2{font-size:22px;margin:0 0 14px;line-height:1.15}
-  .prog{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:20px 24px}
-  .prog-num{font-size:19px}
-  .prog-num b{font-size:40px;color:var(--kraft);line-height:1}
-  .barra{height:16px;background:var(--idle-bg);border-radius:999px;overflow:hidden;margin:14px 0 8px}
-  .barra i{display:block;height:100%;width:0;background:var(--kraft);border-radius:999px;transition:width .4s}
-  #p-pct{color:var(--muted);font-size:15px}
-
-  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
-  #cats.tiles{grid-template-columns:repeat(5,1fr)}
-  .tile{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;border-radius:20px;padding:18px 16px;min-height:120px;background:var(--surface);border:1px solid var(--line);font-weight:500;font-size:17px}
-  .tile .n{font-size:36px;font-weight:800;line-height:1}
-  .tile .l{font-size:16px;line-height:1.25;color:var(--ink);font-weight:600}
-  .tile .ic{font-size:38px;line-height:1}
-  .tile .n2{font-size:14px;color:var(--muted)}
-  .tile:hover{box-shadow:0 6px 16px rgba(0,0,0,.08);transform:translateY(-1px)}
-  .tile.ok{background:var(--ok-bg);border-color:#bddcc9}.tile.ok .n{color:var(--ok)}
-  .tile.bad{background:var(--bad-bg);border-color:#ecc3bd}.tile.bad .n{color:var(--bad)}
-  .tile.warn{background:var(--warn-bg);border-color:#ecdba5}.tile.warn .n{color:var(--warn)}
-
-  .lojas{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-  .loja{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:18px;display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center}
-  .loja .nm{font-size:21px;font-weight:800}
-  .loja .tx{color:var(--muted);font-size:15px}
-  .loja .big{font-size:40px;font-weight:800;color:var(--ok);line-height:1;text-align:right}
-  .loja-acoes{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-  .loja-acoes button{border-radius:14px;padding:13px 8px;font-size:15px}
-
-  .bloco.ferramentas{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-  .bloco.ferramentas h2{grid-column:1/-1}
-  .btn-lista{display:flex;align-items:center;gap:14px;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px;font-size:17px;font-weight:700;text-align:left;text-decoration:none;color:var(--ink);cursor:pointer}
-  .btn-lista:hover{background:var(--kraft-soft)}
-  .btn-lista .ic{font-size:30px;line-height:1}
-  .rodape{color:var(--muted);font-size:14px;padding:22px 20px 8px;text-align:center}
+  .tabbar{display:none}
+  #alerta-versao{position:sticky;top:54px;z-index:29}
+  nav h2{font-size:10.5px;letter-spacing:.09em;color:#6B7A8D;margin:14px 0 4px}
+  nav .f{padding:6px 8px;font-size:13px;border-radius:6px}
+  .busca-linha input[type=search]{padding:9px 12px;font-size:14.5px}
+  select{padding:9px 10px;font-size:14.5px}
+  .lista{border-radius:10px;box-shadow:var(--shadow)}
+  .cab,.lin{padding:7px 14px}
+  .cab{background:#F4F6F9;font-size:10.5px}
+  .lin:hover{background:#F8FAFD}
+  .foto{width:40px;height:40px;border-radius:7px}
+  .nome{font-weight:600;font-size:14px}
+  .pill{font-size:11.5px;padding:3px 9px}
+  .est input{padding:5px 7px;font-size:14.5px;width:78px}
 }
+
+/* celular: menu lateral recolhível (gaveta) e barra de abas embaixo */
+@media (max-width:900px){
+  body{font-size:16px;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  .app{display:block}
+  .side{position:fixed;left:0;top:0;bottom:0;width:min(300px,86vw);height:auto;transform:translateX(-102%);transition:transform .2s;box-shadow:6px 0 24px rgba(10,30,70,.25)}
+  body.menu-aberto .side{transform:none}
+  body.menu-aberto .scrim{display:block;position:fixed;inset:0;background:rgba(16,32,58,.42);z-index:35}
+  body.side-min{--sw:252px}
+  body.side-min .side-marca > div:not(.logo),body.side-min .s-item .t,body.side-min .s-item .seta,body.side-min .s-rotulo,body.side-min .s-pe{display:revert}
+  body.side-min .s-grupo.aberto > .s-sub{display:flex}
+  body.side-min .s-item{justify-content:flex-start;padding:9px 10px}
+  .s-item{padding:12px 10px;font-size:15px}
+  .topbar{padding:0 10px;height:52px;gap:8px}
+  .topbar .t-loja,.topbar .t-sep,.topbar .t-datas{display:none}
+  .topbar .t-acoes .t-conf span{display:none}
+  .layout{display:block;padding:0;max-width:none}
+  .tela-inicio,.tela-loja,.tela-alertas{padding:12px 12px 8px}
+  .dash-topo{padding:12px}
+  .dash-id{min-width:0;flex:1 1 100%}
+  .dash-topo .btn-grande{flex:1 1 100%;justify-content:center;font-size:17px;padding:15px 18px}
+  .busca-grande{flex:1 1 100%;max-width:none;margin:0}
+  .busca-grande input{padding:15px 14px;font-size:17px}
+  .busca-grande button{padding:0 18px;font-size:16px}
+  .tiles{grid-template-columns:1fr 1fr}
+  .tile{padding:13px 13px;min-height:84px}
+  .tile .n{font-size:28px}.tile .l{font-size:14px}
+  .lojas{grid-template-columns:1fr}
+  .btn-lista{padding:14px 14px;font-size:16px}
+  .bloco.ferramentas{grid-template-columns:1fr}
+  .tabbar{display:grid;grid-template-columns:repeat(3,1fr)}
+  .tabbar a.on{color:var(--kraft)}
+  .tabbar .ic{font-size:22px;display:inline-flex}
+  .busca{top:52px}
+  #alerta-versao{top:52px}
+  .busca-linha input[type=search]{padding:15px 14px;font-size:18px}
+  select{padding:12px;font-size:16px}
+  .cab{display:none}
+  .lin{padding:14px 12px}
+  .foto{width:96px;height:96px}
+  .nome{font-size:17px}
+  .est input{width:100%;padding:13px 8px;font-size:22px}
+  .pill{font-size:14px;padding:7px 11px}
+}
+
+
+/* ---- etapa 2 ---- */
+.oculto-apres{display:none!important}
+.tela-ferr{display:none}
+body[data-v="ferr"] .tela-ferr{display:block}
+.tela-ferr{padding:18px 22px}
+.s-sub .s-sub{margin-left:12px}
+.mod-cab,.mod-barra{display:none}
+body[data-mod] .mod-cab{display:flex}
+body[data-mod] .mod-barra{display:flex}
+body[data-mod] #b-filtros{display:none}
+.mod-barra{gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.mod-barra button,.mod-barra .filtrar>button{display:inline-flex;align-items:center;gap:7px}
+.mod-barra .i{width:1.1em;height:1.1em}
+.filtrar{position:relative}
+.filtrar>button b{color:var(--kraft)}
+.filtrar-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:60;min-width:250px;background:#fff;border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 30px rgba(10,30,70,.2);padding:4px;display:flex;flex-direction:column}
+.filtrar-menu[hidden]{display:none}
+.filtrar-menu button{border:0;background:transparent;text-align:left;padding:10px 12px;border-radius:6px;font:600 14px/1.2 inherit;font-family:inherit;cursor:pointer;color:var(--ink)}
+.filtrar-menu button:hover{background:rgba(29,95,191,.09)}
+.filtrar-menu button.on{background:var(--kraft-soft);color:var(--kraft);font-weight:800}
+.tbl-prob{background:#fff;border:1px solid var(--line);border-radius:10px;overflow-x:auto}
+.tbl-prob table{border-collapse:collapse;width:100%;min-width:720px}
+.tbl-prob th,.tbl-prob td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:13.5px;vertical-align:top}
+.tbl-prob th{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.tbl-prob td.n,.tbl-prob th.n{text-align:right;white-space:nowrap}
+.tbl-prob tr.clic{cursor:pointer}.tbl-prob tr.clic:hover{background:#F3F8FE}
+.tbl-prob .meta{display:block;color:var(--muted);font-size:12px}
+.fz-opcoes{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.fz-opcoes label{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:9px;padding:12px;cursor:pointer;font-weight:600}
+.fz-opcoes label:has(input:checked){border-color:var(--kraft);background:var(--kraft-soft)}
+.fz-opcoes input{width:auto}
+@media (max-width:900px){.tela-ferr{padding:12px}}
+
+/* ---- etapa 2b: sem segunda barra lateral ---- */
+.layout{display:block!important;max-width:none!important;padding:18px 22px 40px!important;grid-template-columns:none!important;gap:0!important}
+#nav{display:none!important}
+#b-filtros{display:none!important}
+.mod-barra.geral{display:none}
+body[data-v="produtos"]:not([data-mod]) .mod-barra.geral{display:flex}
+body[data-mod] .mod-barra.geral{display:none}
+.filtrar-menu.largo{max-height:68vh;overflow:auto;min-width:320px}
+.filtrar-menu h4{margin:8px 12px 2px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.filtrar-menu h4:first-child{margin-top:4px}
+.filtrar-menu button{display:flex;justify-content:space-between;gap:14px}
+.filtrar-menu button small{font:500 12px var(--mono);color:var(--muted)}
+@media (max-width:900px){.layout{padding:0!important}.mod-barra{padding:0 12px}.filtrar-menu.largo{min-width:min(320px,88vw)}}
+#toasts{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;max-width:92vw}
+.toast{background:#1f2937;color:#fff;padding:12px 18px;border-radius:10px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.3);max-width:92vw}
+.toast.ruim{background:#991b1b}
+#fila-ind{position:fixed;right:14px;bottom:14px;z-index:99998;background:#1f2937;color:#fff;border-radius:999px;padding:8px 14px;font-size:13px;display:none}
 </style>
 </head>
 <body data-v="inicio">
-<div id="alerta-versao" hidden>⚠️ O painel no computador está desatualizado. Feche a janela preta (a do Windows, onde o painel roda) e abra o <b>iniciar.bat</b> de novo. Enquanto isso, algumas coisas, como as fotos, não funcionam.</div>
-<header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="15" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3.3 7.5 8.7 5 8.7-5M12 22V12.5"/></symbol><symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 8v8M12 8v8M16 8v8"/></symbol><symbol id="i-clipcheck" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-checkc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol><symbol id="i-store" viewBox="0 0 24 24"><path d="M3 9 4.5 4h15L21 9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12v8h14v-8M10 20v-5h4v5"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol><symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8a3 3 0 0 1 6 0"/></symbol><symbol id="i-bike" viewBox="0 0 24 24"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17l3-7h5l4 7M9 10 8 6H6M14 10l-1-4h3"/></symbol><symbol id="i-utensils" viewBox="0 0 24 24"><path d="M5 3v8a2 2 0 0 0 2 2v8M9 3v8M7 3v8M17 3c-2 2-3 4-3 7 0 2 1 3 3 3v8"/></symbol><symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6z"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.2"/></symbol><symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5 5L3 18l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.4 2.4-2.6-.6-.6-2.6 2.6-2.2z"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-15-6.7L3 8M3 3v5h5M3 12a9 9 0 0 0 15 6.7L21 16M21 21v-5h-5"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M13 16V8M18 16v-8"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol><symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8zM12 18v4"/></symbol><symbol id="i-sheet" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="14" r="3.5"/></symbol><symbol id="i-cup" viewBox="0 0 24 24"><path d="M6 4h12l-1.5 16h-9L6 4z"/><path d="M7 9h10"/></symbol><symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19l-4 1z"/></symbol><symbol id="i-gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9"/><path d="M12 8c-1-3-5-4-5-1.5S10 8 12 8zM12 8c1-3 5-4 5-1.5S14 8 12 8z"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></symbol><symbol id="i-paw" viewBox="0 0 24 24"><circle cx="7" cy="10" r="1.8"/><circle cx="11" cy="6" r="1.8"/><circle cx="16" cy="7" r="1.8"/><circle cx="19" cy="12" r="1.8"/><path d="M8 18c0-3 3-5 5-5s5 2 4 5-3 3-5 2-4 1-4-2z"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol><symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol></defs></svg>
+<div class="app" id="app">
+<aside class="side" id="side" aria-label="Menu principal">
+  <div class="side-marca"><div class="logo">R</div><div><b>RayIntegration</b><small>Casa de Embalagens Cangaíba</small></div></div>
+  <nav class="side-nav" id="side-nav">
+    <button class="s-item" data-go="#"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg><span class="t">Dashboard</span></button>
+    <button class="s-item" data-go="#produtos" data-filtro="todos"><svg class="i" aria-hidden="true"><use href="#i-box"/></svg><span class="t">Produtos</span></button>
+
+    <div class="s-grupo aberto" data-g="conf">
+      <button class="s-item" data-toggle="conf"><svg class="i" aria-hidden="true"><use href="#i-clipcheck"/></svg><span class="t">Conferência</span><svg class="i seta" aria-hidden="true"><use href="#i-chev"/></svg></button>
+      <div class="s-sub">
+        <a class="s-item" href="/conferir"><svg class="i" aria-hidden="true"><use href="#i-scan"/></svg><span class="t">Conferir Prateleira</span></a>
+        <button class="s-item" data-go="#conf/produtos"><svg class="i" aria-hidden="true"><use href="#i-box"/></svg><span class="t">Todos os Produtos</span></button>
+        <button class="s-item" data-go="#alertas"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span class="t">Divergências e Alertas</span></button>
+        <button class="s-item" data-go="#conf/imagens"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><span class="t">Imagens</span></button>
+        <button class="s-item" data-go="#conf/estimado"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><span class="t">Estoque Estimado</span></button>
+      </div>
+    </div>
+
+    <div class="s-grupo aberto" data-g="lojas">
+      <button class="s-item" data-toggle="lojas"><svg class="i" aria-hidden="true"><use href="#i-store"/></svg><span class="t">Lojas Online</span><svg class="i seta" aria-hidden="true"><use href="#i-chev"/></svg></button>
+      <div class="s-sub">
+        <button class="s-item" data-go="#loja/ifood"><svg class="i" aria-hidden="true"><use href="#i-utensils"/></svg><span class="t">iFood</span></button>
+        <button class="s-item" data-go="#loja/99food"><svg class="i" aria-hidden="true"><use href="#i-bike"/></svg><span class="t">99Food</span></button>
+        <button class="s-item" data-go="#loja/nuvemshop"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><span class="t">Nuvemshop</span></button>
+        <button class="s-item" data-go="#loja/gestorz"><svg class="i" aria-hidden="true"><use href="#i-db"/></svg><span class="t">Gestor Z</span></button>
+      </div>
+    </div>
+
+    <button class="s-item" data-acao="#b-cats"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span class="t">Categorias</span></button>
+
+    <div class="s-grupo" data-g="ferr">
+      <button class="s-item" data-toggle="ferr" data-vai="#ferramentas"><svg class="i" aria-hidden="true"><use href="#i-wrench"/></svg><span class="t">Ferramentas</span><svg class="i seta" aria-hidden="true"><use href="#i-chev"/></svg></button>
+      <div class="s-sub">
+        <div class="s-grupo" data-g="cnp">
+          <button class="s-item" data-toggle="cnp"><svg class="i" aria-hidden="true"><use href="#i-sheet"/></svg><span class="t">Cruzamento, Notas e Planilhas</span><svg class="i seta" aria-hidden="true"><use href="#i-chev"/></svg></button>
+          <div class="s-sub">
+            <button class="s-item" data-acao="#b-cruz"><svg class="i" aria-hidden="true"><use href="#i-sheet"/></svg><span class="t">Cruzamento de Dados (Preços)</span></button>
+            <button class="s-item" data-acao="#b-mov2"><svg class="i" aria-hidden="true"><use href="#i-db"/></svg><span class="t">Notas e Vendas (Estoque Estimado)</span></button>
+            <button class="s-item" data-acao="#b-ifood2"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg><span class="t">Planilhas dos Apps (iFood e 99Food)</span></button>
+          </div>
+        </div>
+        <a class="s-item" href="/prioridades"><svg class="i" aria-hidden="true"><use href="#i-flag"/></svg><span class="t">Prioridades: Contar e Comprar</span></a>
+        <button class="s-item" data-acao="#b-imp2"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span class="t">Atualizar Dados</span></button>
+        <button class="s-item" data-acao="#b-exp"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg><span class="t">Baixar Lista (CSV)</span></button>
+        <button class="s-item" data-acao="#b-zip"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><span class="t">Baixar Fotos Tiradas</span></button>
+        <button class="s-item" data-acao="#b-org"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg><span class="t">Organizar Categorias</span></button>
+      </div>
+    </div>
+  </nav>
+  <div class="s-pe" id="s-pe">RayIntegration</div>
+</aside>
+<div class="scrim" id="scrim"></div>
+<div class="conteudo">
+  <div class="topbar">
+    <button class="t-menu" id="t-menu" aria-label="Abrir ou recolher o menu" title="Menu"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
+    <span class="t-tit" id="t-tit">Dashboard</span><span class="t-sep">/</span><span class="t-loja">Casa de Embalagens Cangaíba</span>
+    <span class="t-datas" id="t-datas"></span>
+    <div class="t-acoes">
+      <button id="t-imp" title="Atualizar dados"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>Atualizar dados</button>
+      <a class="btn pri t-conf" href="/conferir"><svg class="i" aria-hidden="true"><use href="#i-scan"/></svg><span>Conferir prateleira</span></a>
+    </div>
+  </div>
+<div id="alerta-versao" hidden>O painel no computador está desatualizado. Feche a janela preta (a do Windows, onde o painel roda) e abra o <b>iniciar.bat</b> de novo. Enquanto isso, algumas coisas, como as fotos, não funcionam.</div>
+<header class="legado" aria-hidden="true">
   <div class="tit">
     <h1>Painel de Estoque</h1>
     <div class="sub">Casa de Embalagens Cangaíba<span id="datas"></span></div>
@@ -364,12 +643,10 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
   <main class="principal">
     <!-- INÍCIO: só no celular -->
     <section class="tela-inicio" id="tela-inicio">
-      <div class="hero">
-        <div class="hero-sup">CASA DE EMBALAGENS CANGAÍBA</div>
-        <h1>Painel de Estoque</h1>
-        <p>Toque em um bloco para ver os produtos.</p>
-        <a class="btn-grande" href="/conferir"><span class="ic">📷</span><span>Conferir prateleira<small>Bipar o código de barras</small></span></a>
-        <form class="busca-grande" id="f-inicio"><input type="search" id="q-inicio" placeholder="Buscar produto ou código" aria-label="Buscar produto" enterkeyhint="search"><button>Buscar</button></form>
+      <div class="dash-topo">
+        <div class="dash-id"><div class="logo">R</div><div><h1>RayIntegration</h1><p>Casa de Embalagens Cangaíba</p></div></div>
+        <a class="btn-grande" href="/conferir"><svg class="i" aria-hidden="true"><use href="#i-scan"/></svg><span>Conferir prateleira<small>Bipar o código de barras</small></span></a>
+        <form class="busca-grande" id="f-inicio"><input type="search" id="q-inicio" placeholder="Buscar produto ou código de barras" aria-label="Buscar produto" enterkeyhint="search"><button>Buscar</button></form>
       </div>
 
       <div id="aviso-backup" class="aviso" hidden></div>
@@ -393,27 +670,73 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
         <div class="lojas" id="lojas"></div>
       </div>
 
-      <div class="bloco">
+      <div class="bloco oculto-apres">
         <h2>Categorias</h2>
-        <div class="tiles"><button class="tile" id="b-cats"><span class="ic">🗂️</span><span class="l">Categorias</span><span class="n2" id="n-cats"></span></button></div>
+        <div class="tiles"><button class="tile" id="b-cats"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="l">Categorias</span><span class="n2" id="n-cats"></span></button></div>
       </div>
 
-      <div class="bloco ferramentas">
+      <div class="bloco ferramentas oculto-apres">
         <h2>Ferramentas</h2>
-        <button class="btn-lista" id="b-nuv2"><span class="ic">🛒</span>Nuvemshop (API)</button>
-        <button class="btn-lista" id="b-dados2"><span class="ic">📊</span>Cruzamento, notas e planilhas</button>
-        <a class="btn-lista" href="/prioridades"><span class="ic">🚦</span>Prioridades: o que contar e comprar</a>
-        <button class="btn-lista" id="b-ifa"><span class="ic">🍔</span>iFood (API)</button>
-        <button class="btn-lista" id="b-n99"><span class="ic">🟡</span>99Food (API)</button>
-        <button class="btn-lista" id="b-imp2"><span class="ic">🔄</span>Atualizar dados</button>
-        <a class="btn-lista" id="b-exp2" href="#"><span class="ic">📄</span>Baixar lista (CSV)</a>
-        <a class="btn-lista" id="b-zip" href="/api/fotos.zip"><span class="ic">🖼️</span><span id="t-zip">Baixar fotos tiradas</span></a>
+        <button class="btn-lista" id="b-nuv2"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg></span>Nuvemshop (API)</button>
+        <a class="btn-lista" href="/prioridades"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-flag"/></svg></span>Prioridades: o que contar e comprar</a>
+        <button class="btn-lista" id="b-ifa"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-utensils"/></svg></span>iFood (API)</button>
+        <button class="btn-lista" id="b-n99"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-bike"/></svg></span>99Food (API)</button>
+        <button class="btn-lista" id="b-imp2"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></span>Atualizar dados</button>
+        <a class="btn-lista" id="b-exp2" href="#"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg></span>Baixar lista (CSV)</a>
+        <button class="btn-lista" id="b-zip"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg></span><span id="t-zip">Baixar fotos tiradas</span></button>
       </div>
-      <p class="rodape" id="rodape"></p>
+      <p class="rodape oculto-apres" id="rodape"></p>
+    </section>
+
+
+    <!-- LOJAS ONLINE: iFood, 99Food, Nuvemshop, Gestor Z -->
+    <section class="tela-loja" id="tela-loja">
+      <div class="pg-cab"><div class="pg-ic" id="lj-ic"></div><div><h1 id="lj-nome"></h1><p id="lj-sub"></p></div></div>
+      <div class="bloco"><h2>Indicadores</h2><div class="tiles" id="lj-kpis"></div></div>
+      <div class="bloco"><h2>Acessos e integrações</h2><div class="acoes-grade" id="lj-acoes"></div></div>
+    </section>
+
+    <!-- FERRAMENTAS: só atalhos para o que já existe -->
+    <section class="tela-ferr" id="tela-ferr">
+      <div class="pg-cab"><div class="pg-ic"><svg class="i" aria-hidden="true"><use href="#i-wrench"/></svg></div><div><h1>Ferramentas</h1><p>Atalhos para as ferramentas do painel. Nada muda sozinho: cada uma abre com prévia e confirmação.</p></div></div>
+      <div class="bloco"><h2>Cruzamento, Notas e Planilhas</h2><div class="acoes-grade">
+        <button class="btn-lista" data-acao="#b-cruz"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-sheet"/></svg></span><span>Cruzamento de Dados (Preços)<small>Preço oficial × painel × lojas</small></span></button>
+        <button class="btn-lista" data-acao="#b-mov2"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-db"/></svg></span><span>Notas e Vendas (Estoque Estimado)<small>Entradas de fornecedores e vendas do caixa</small></span></button>
+        <button class="btn-lista" data-acao="#b-ifood2"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg></span><span>Planilhas dos Apps (iFood e 99Food)<small>Planilhas para edição em lote</small></span></button>
+      </div></div>
+      <div class="bloco"><h2>Outras ferramentas</h2><div class="acoes-grade">
+        <a class="btn-lista" href="/prioridades"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-flag"/></svg></span><span>Prioridades: Contar e Comprar<small>O que contar primeiro e o que comprar</small></span></a>
+        <button class="btn-lista" data-acao="#b-imp2"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></span><span>Atualizar Dados<small>Importar arquivos do Gestor Z e das lojas</small></span></button>
+        <button class="btn-lista" data-acao="#b-exp"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg></span><span>Baixar Lista (CSV)<small>Lista atual dos produtos</small></span></button>
+        <button class="btn-lista" data-acao="#b-zip"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg></span><span>Baixar Fotos Tiradas<small>Por período: hoje, 7 dias ou 30 dias</small></span></button>
+        <button class="btn-lista" data-acao="#b-org"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg></span><span>Organizar Categorias<small>Prévia antes de qualquer mudança</small></span></button>
+      </div></div>
+    </section>
+
+    <!-- DIVERGÊNCIAS E ALERTAS DE ESTOQUE -->
+    <section class="tela-alertas" id="tela-alertas">
+      <div class="pg-cab"><div class="pg-ic"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg></div><div><h1>Divergências e alertas de estoque</h1><p>Toque em um indicador para ver os produtos.</p></div></div>
+      <div class="bloco"><h2>Alertas</h2><div class="tiles" id="al-tiles"></div></div>
+      <div class="bloco" id="problemas">
+        <h2>Problemas</h2>
+        <p class="conta" style="margin:0 0 8px">Só mostra. O painel não corrige nada sozinho: para mudar algo, abra o produto.</p>
+        <div class="mod-barra" id="pb-barra" style="display:flex">
+          <div class="filtrar" id="pb-filtrar"></div>
+          <input type="search" id="pb-q" placeholder="Buscar por nome, código de barras ou SKU" aria-label="Buscar nos problemas">
+          <button class="pri" id="pb-xlsx"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> Baixar Excel</button>
+        </div>
+        <div class="conta" id="pb-conta"></div>
+        <div class="tbl-prob"><table><thead><tr><th>Produto</th><th>Problema</th><th class="n">Estoque oficial</th><th>Nuvemshop</th><th>iFood</th><th>99Food</th></tr></thead><tbody id="pb-linhas"></tbody></table>
+        <div class="vazio" id="pb-vazio" hidden>Nenhum produto com esse problema.</div></div>
+        <div class="pag"><button id="pb-ant">Anterior</button><span id="pb-pg" class="conta"></span><button id="pb-prox">Próxima</button></div>
+      </div>
     </section>
 
     <!-- PRODUTOS -->
     <section class="tela-produtos" id="tela-produtos">
+      <div class="pg-cab mod-cab" id="mod-cab"><div class="pg-ic" id="mod-ic"></div><div><h1 id="mod-nome"></h1><p id="mod-sub"></p></div></div>
+      <div class="mod-barra geral" id="geral-barra"><div class="filtrar" id="geral-filtrar"></div></div>
+      <div class="mod-barra" id="mod-barra"><div class="filtrar" id="mod-filtrar"></div><button class="pri" id="mod-xlsx"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> Baixar Excel</button></div>
       <div class="aviso">O que você muda aqui fica neste painel. Só vai para a Nuvemshop quando você usa o botão <b>Nuvemshop (API)</b> (sempre com prévia e desfazer). Para o iFood só vai algo pelo botão <b>iFood (API)</b>, com prévia e confirmação. Nada é enviado à 99Food (só planilha) nem ao Gestor Z.</div>
       <div class="busca">
         <div class="busca-linha">
@@ -435,18 +758,37 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
   </main>
 </div>
 
-<div class="tabbar" role="navigation" aria-label="Menu principal">
-  <a href="#" data-v="inicio"><span class="ic">🏠</span>Início</a>
-  <a href="#produtos" data-v="produtos"><span class="ic">📦</span>Produtos</a>
-  <a href="/conferir"><span class="ic">📷</span>Conferir</a>
 </div>
+</div><!-- /app -->
+
+<div class="tabbar" role="navigation" aria-label="Menu principal">
+  <a href="#" data-v="inicio"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg></span>Início</a>
+  <a href="#produtos" data-v="produtos"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-box"/></svg></span>Produtos</a>
+  <a href="/conferir"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-scan"/></svg></span>Conferir</a>
+</div>
+
+<dialog id="dfotos">
+  <div class="topo"><h3>Baixar fotos tiradas</h3><button id="fz-x">Fechar</button></div>
+  <div class="corpo imp">
+    <p>Escolha o período. As fotos só são baixadas depois que você confirmar.</p>
+    <div id="fz-opcoes" class="fz-opcoes">
+      <label><input type="radio" name="fz" value="hoje"> Fotos tiradas hoje</label>
+      <label><input type="radio" name="fz" value="semana"> Fotos tiradas durante a semana <small>(últimos 7 dias)</small></label>
+      <label><input type="radio" name="fz" value="mes"> Fotos tiradas durante o último mês <small>(últimos 30 dias)</small></label>
+    </div>
+    <div id="fz-prev" class="aviso" hidden></div>
+    <p><button class="pri" id="fz-ok" disabled>Confirmar e baixar</button></p>
+  </div>
+</dialog>
 
 <dialog id="dcruz">
   <div class="topo"><h3>Cruzamento de dados: preços</h3><button id="cz-x">Fechar</button></div>
   <div class="corpo imp" id="cz-corpo"></div>
 </dialog>
 <dialog id="dcats"><div class="topo"><h3>Categorias</h3><button id="cat-x">Fechar</button></div><div class="corpo"><div class="tiles" id="cats"></div></div></dialog>
-<dialog id="dlg"><div class="topo"><h3 id="d-nome"></h3><button id="d-x">Fechar</button></div><div class="corpo" id="d-corpo"></div></dialog>
+<dialog id="dlg"><div class="topo"><h3 id="d-nome"></h3><button id="d-x">Fechar</button></div><div class="corpo" id="d-corpo"></div><div class="rodape" id="d-rodape"></div></dialog>
+<dialog id="dzoom" class="mini-dlg"><div class="topo"><h3>Imagem do produto</h3><button type="button" id="zoom-x">Fechar</button></div><div class="corpo"><img id="zoom-img" alt="" style="max-width:100%;max-height:70vh;object-fit:contain;margin:0 auto;display:block"></div></dialog>
+<dialog id="dprev" class="mini-dlg"><div class="topo"><h3>Nova imagem — prévia</h3></div><div class="corpo"><img id="prev-img" alt="" style="max-width:100%;max-height:50vh;object-fit:contain;margin:0 auto;display:block"><p id="prev-info" class="sub"></p><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="prev-cancel">Cancelar</button><button type="button" class="pri" id="prev-ok">Usar esta imagem</button></div></div></dialog>
 
 <dialog id="dsync">
   <div class="topo"><h3>Enviar estoque para a Nuvemshop</h3><button id="s-x">Fechar</button></div>
@@ -461,7 +803,7 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 <dialog id="dn99">
   <div class="topo"><h3>99Food (API): prévia</h3><button id="n9-x">Fechar</button></div>
   <div class="corpo imp">
-    <div style="position:sticky;top:0;background:#fff3cd;border:2px solid #e0a800;border-radius:12px;padding:10px 14px;font-weight:800;margin-bottom:10px">🔒 SEM ENVIO — só prévia. Nada é mandado para a 99.</div>
+    <div style="position:sticky;top:0;background:#fff3cd;border:2px solid #e0a800;border-radius:12px;padding:10px 14px;font-weight:800;margin-bottom:10px">SEM ENVIO — só prévia. Nada é mandado para a 99.</div>
     <div id="n9-estado" class="peq"></div>
     <p><b>1. Escolha uma lista rápida</b></p>
     <div id="n9-rapidas" style="display:flex;flex-wrap:wrap;gap:8px"></div>
@@ -488,14 +830,11 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
   <div class="corpo imp" id="ip-corpo"></div>
 </dialog>
 
-<dialog id="ddados">
-  <div class="topo"><h3>Cruzamento, notas e planilhas</h3><button id="dd-x">Fechar</button></div>
-  <div class="corpo imp" id="dd-corpo">
-    <section><button id="b-cruz">Cruzamento de dados (preços)</button>
-      <button id="b-mov2">Notas e vendas (estoque estimado)</button>
-      <button id="b-ifood2">Planilhas dos apps (iFood e 99)</button></section>
-  </div>
-</dialog>
+<div id="ddados-fora" hidden>
+  <button id="b-cruz">Cruzamento de dados (preços)</button>
+  <button id="b-mov2">Notas e vendas (estoque estimado)</button>
+  <button id="b-ifood2">Planilhas dos apps (iFood e 99)</button>
+</div>
 
 <dialog id="dnuv">
   <div class="topo"><h3>Nuvemshop (API)</h3><button id="nv-x">Fechar</button></div>
@@ -504,6 +843,8 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
       <button id="b-imp3">Atualizar dados da Nuvemshop</button></section>
     <section><b>2. Estoque</b>
       <button id="b-sync2">Enviar estoque para a Nuvemshop</button></section>
+    <section><b>2b. Preço no site</b><p>O preço do site é o do Gestor Z.</p>
+      <button id="b-prc2">Atualizar preço (e estoque) no site</button></section>
     <section><b>3. Produtos</b>
       <button id="b-cad2">Cadastrar produtos novos no site</button>
       <button id="b-foto2">Enviar fotos para a Nuvemshop (produtos sem foto)</button>
@@ -515,9 +856,20 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
   </div>
 </dialog>
 
+<div id="toasts" role="status" aria-live="polite"></div><div id="fila-ind"></div>
+<dialog id="ditem">
+  <div class="topo"><h3 id="it-tit">Produto no site</h3><button id="it-x">Fechar</button></div>
+  <div class="corpo imp" id="it-corpo"></div>
+</dialog>
+
+<dialog id="dprc">
+  <div class="topo"><h3>Atualizar preço no site</h3><button id="prc-x">Fechar</button></div>
+  <div class="corpo imp" id="prc-corpo"></div>
+</dialog>
+
 <dialog id="docu">
-  <div class="topo"><h3>Ocultar produtos não contados</h3><button id="o-x">Fechar</button></div>
-  <div class="corpo imp" id="o-corpo"></div>
+  <div class="topo"><h3>Ocultar produtos não contados</h3><button id="ocu-x">Fechar</button></div>
+  <div class="corpo imp" id="ocu-corpo"></div>
 </dialog>
 
 <dialog id="dpub">
@@ -571,9 +923,9 @@ label.pv input{width:22px;height:22px;flex:none;margin-top:2px}
 </dialog>
 
 <script>
-const VERSAO = "13";
+const VERSAO = "17";
 const $ = s => document.querySelector(s);
-const est = {q:"", filtro:"todos", grupo:"", pagina:1, total:0};
+const est = {q:"", filtro:"todos", grupo:"", pagina:1, total:0, modulo:null};
 let RESUMO = null;
 const NAV = [
   ["Conferência", [["todos","Todos os produtos"],["nao_conferido","Falta conferir"],["conferido","Já conferidos"],["zerado","Estoque zero"]]],
@@ -596,9 +948,10 @@ const ATENCAO = [
   ["cadastro_manual","Cadastrados à mão: falta cadastrar nas lojas","warn"],
   ["est_negativo","Vendeu mais do que contei","bad"],["est_baixo","Estimado em 3 ou menos","warn"],
 ];
-const LOJAS = [["nuvemshop","Site (Nuvemshop)","🌐"],["ifood","iFood","🍔"],["99food","99Food","🛵"]];
-const ICONES = [["embala","📦"],["descart","🥤"],["utilid","🍳"],["higiene","🧼"],["limpeza","🧽"],["papelar","✏️"],["escrit","📝"],["brinq","🧸"],["festa","🎉"],["balc","🛍️"],["merce","🛒"],["diverso","🧩"],["cozinha","🍽️"],["eletr","🔌"],["jardim","🌱"],["pet","🐾"],["decor","🖼️"],["cosmet","💄"],["aliment","🥫"],["bebida","🥤"],["ferrag","🔧"],["vela","🕯️"]];
-const icone = nome => { const n = String(nome).toLowerCase(); for(const [k, i] of ICONES) if(n.includes(k)) return i; return "🏷️"; };
+const LOJAS = [["nuvemshop","Site (Nuvemshop)","globe"],["ifood","iFood","utensils"],["99food","99Food","bike"]];
+const svgi = (n, c) => `<svg class="i ${c || ""}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const ICONES = [["embala","box"],["descart","cup"],["utilid","utensils"],["higiene","drop"],["limpeza","drop"],["papelar","pencil"],["escrit","pencil"],["brinq","gift"],["festa","gift"],["balc","bag"],["merce","bag"],["diverso","layers"],["cozinha","utensils"],["eletr","plug"],["jardim","layers"],["pet","paw"],["decor","image"],["cosmet","drop"],["aliment","bag"],["bebida","cup"],["ferrag","wrench"],["vela","bolt"]];
+const icone = nome => { const n = String(nome).toLowerCase(); for(const [k, i] of ICONES) if(n.includes(k)) return svgi(i); return svgi("tag"); };
 const mini = (u, t) => u && /-\d+-\d+\.\w+$/.test(u) ? u.replace(/-\d+-\d+(\.\w+)$/, "-" + t + "-0$1") : u;
 const cap = s => { s = String(s || "").toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
 const num = n => Number(n || 0).toLocaleString("pt-BR");
@@ -614,12 +967,228 @@ async function api(url, opt){
 
 /* ---------------------------------------------------------- telas (celular) */
 function aplicarVista(){
-  const v = location.hash === "#produtos" ? "produtos" : "inicio";
-  document.body.dataset.v = v;
+  const hs = location.hash;
+  let v = "inicio", lj = "", mod = "";
+  if(hs === "#produtos") v = "produtos";
+  else if(hs.startsWith("#conf/") && MODULOS[hs.slice(6)]){ v = "produtos"; mod = hs.slice(6); }
+  else if(hs.startsWith("#loja/")){ v = "loja"; lj = hs.slice(6); }
+  else if(hs === "#alertas") v = "alertas";
+  else if(hs === "#ferramentas") v = "ferr";
+  document.body.dataset.v = v; document.body.dataset.loja = lj;
+  if(mod) document.body.dataset.mod = mod; else delete document.body.dataset.mod;
+  if(mod && est.modulo !== mod){
+    est.modulo = mod; est.filtro = "todos"; est.q = ""; est.grupo = ""; est.pagina = 1;
+    $("#q").value = ""; $("#grupo").value = ""; desenharNav(); desenharChips(); carregar();
+  } else if(!mod){ est.modulo = null; }
+  if(mod) desenharModulo();
   document.querySelectorAll(".tabbar [data-v]").forEach(a => a.classList.toggle("on", a.dataset.v === v));
+  if(v === "loja") desenharLoja(lj);
+  if(v === "alertas"){ desenharAlertas(); carregarProblemas(); }
+  marcarMenu(); fecharGaveta();
   window.scrollTo({top:0});
 }
 window.addEventListener("hashchange", aplicarVista);
+
+
+/* ---------------------------------------------------------- RayIntegration: menu lateral, lojas e alertas (só apresentação) */
+const LOJAS_INFO = {
+  ifood:{nome:"iFood", ic:"utensils", sub:"Catálogo do iFood (API Item). Nada é enviado sem prévia e confirmação.", canal:"ifood", meta:"ifood_catalogo_em",
+    acoes:[["#b-ifa","plug","iFood (API)","Prévia, envio e atualização de produtos"],["#b-ifood","download","Planilhas dos apps (iFood e 99)","Planilhas para edição em lote"]]},
+  "99food":{nome:"99Food", ic:"bike", sub:"A 99Food recebe apenas planilha: o painel não envia nada direto para ela.", canal:"99food", meta:"n99_catalogo_em",
+    acoes:[["#b-n99","plug","99Food (API): prévia","Somente prévia, sem envio"],["#b-ifood","download","Planilhas dos apps (iFood e 99)","Planilhas para edição em lote"]]},
+  nuvemshop:{nome:"Nuvemshop", ic:"globe", sub:"Site da loja. Toda gravação tem prévia e desfazer.", canal:"nuvemshop", meta:"nuvemshop_sync_em",
+    acoes:[["#b-imp3","refresh","1. Ler a loja","Traz do site o que está publicado, oculto e o estoque"],["#b-prc2","tag","2. Atualizar preço e estoque","Só preço, ou produto completo (preço + estoque de hoje)"],["#b-sync","refresh","3. Só estoque","Zerar, repor ou usar o estimado, com prévia e desfazer"],["#b-cad","box","4. Cadastrar produtos novos","Produtos que ainda não estão no site"],["#b-pub","checkc","5. Mostrar no site","Publicar o que já foi contado"],["#b-ocu2","flag","6. Tirar do ar","Esconder do site o que ainda não foi contado"],["#b-foto","image","7. Enviar fotos","Fotos tiradas na prateleira"],["#b-fsub2","image","8. Trocar fotos antigas","Trocar as fotos do site pelas novas"],["#b-org","layers","9. Organizar categorias","Sugestões de categoria"]]},
+  gestorz:{nome:"Gestor Z", ic:"db", sub:"Sistema de gestão: fonte do preço oficial. O painel só lê dele (notas e vendas importadas).", canal:null,
+    acoes:[["#b-cruz","sheet","Cruzamento de preços","Preço oficial × painel × lojas"],["#b-mov","db","Notas e vendas","Entradas de fornecedores e vendas do caixa"],["#b-imp2","refresh","Atualizar dados","Importar arquivos do Gestor Z e das lojas"]]}
+};
+function marcarMenu(){
+  const v = document.body.dataset.v, lj = document.body.dataset.loja || "";
+  const nomes = {inicio:"Dashboard", produtos:"Produtos", alertas:"Divergências e Alertas", ferr:"Ferramentas", loja:(LOJAS_INFO[lj] || {}).nome || "Lojas Online"};
+  if(v === "produtos" && est.modulo) nomes.produtos = MODULOS[est.modulo].nome;
+  $("#t-tit").textContent = nomes[v] || "Dashboard";
+  document.querySelectorAll("#side-nav [data-go]").forEach(b => {
+    const go = b.dataset.go; let on = false;
+    if(go === "#") on = v === "inicio";
+    else if(go === "#alertas") on = v === "alertas";
+    else if(go.startsWith("#loja/")) on = v === "loja" && go.slice(6) === lj;
+    else if(go.startsWith("#conf/")) on = v === "produtos" && est.modulo === go.slice(6);
+    else if(go === "#produtos") on = v === "produtos" && !est.modulo;
+    b.classList.toggle("on", on);
+    if(on){ const g = b.closest(".s-grupo"); if(g) g.classList.add("aberto"); }
+  });
+  document.querySelector('[data-g="ferr"]').classList.toggle("on-ferr", v === "ferr");
+  const bf = document.querySelector('[data-toggle="ferr"]'); if(bf) bf.classList.toggle("on", v === "ferr");
+  if(v === "ferr") document.querySelector('[data-g="ferr"]').classList.add("aberto");
+}
+function fecharGaveta(){ document.body.classList.remove("menu-aberto"); }
+function desenharLoja(k){
+  const L = LOJAS_INFO[k]; if(!L){ location.hash = ""; return; }
+  $("#lj-ic").innerHTML = svgi(L.ic); $("#lj-nome").textContent = L.nome; $("#lj-sub").textContent = L.sub;
+  const r = RESUMO, f = r ? r.filtros : {}, m = r ? (r.meta || {}) : {};
+  const t = [];
+  if(L.canal){
+    const lido = m[L.meta];
+    t.push(["vendendo_" + L.canal, "À venda agora", f["vendendo_" + L.canal], "ok"], ["no_" + L.canal, "Cadastrados", f["no_" + L.canal], ""],
+           ["fora_" + L.canal, "Não está nessa loja", f["fora_" + L.canal], "warn"], ["novo_" + (L.canal === "nuvemshop" ? "site" : L.canal === "99food" ? "n99" : L.canal), "Contados e ainda não enviados", f["novo_" + (L.canal === "nuvemshop" ? "site" : L.canal === "99food" ? "n99" : L.canal)], "warn"]);
+    $("#lj-sub").textContent = L.sub + " · " + (lido ? "lido em " + data(lido) : "ainda não lido");
+  } else {
+    t.push(["sem_gestorz", "Produtos fora do Gestor Z", f.sem_gestorz, "warn"], ["sem_ean", "Sem código de barras real", f.sem_ean, "warn"], ["cadastro_manual", "Cadastrados à mão", f.cadastro_manual, "warn"]);
+  }
+  $("#lj-kpis").innerHTML = r ? t.filter(x => x[2] != null).map(([fk, nome, n, tom]) => `<button class="tile ${tom}" data-f="${fk}"><span class="n">${num(n)}</span><span class="l">${nome}</span></button>`).join("") : "<p class='conta'>Carregando…</p>";
+  $("#lj-acoes").innerHTML = L.acoes.map(([sel, ic, nome, desc]) => `<button class="btn-lista" data-acao="${sel}"><span class="ic">${svgi(ic)}</span><span>${nome}<small>${desc}</small></span></button>`).join("");
+}
+function desenharAlertas(){
+  if(!RESUMO) return; const f = RESUMO.filtros;
+  const A = [["zerado","Estoque zero","bad"],["vende_sem_estoque","Sem estoque, mas à venda","bad"],["parado_com_estoque","Com estoque, mas fora de venda","warn"],["est_negativo","Vendeu mais do que contei","bad"],["est_baixo","Estimado em 3 ou menos","warn"],["em_nenhum_canal","Em nenhuma loja online",""],["sem_gestorz","Fora do Gestor Z",""],["sem_ean","Sem código de barras real",""]];
+  $("#al-tiles").innerHTML = A.map(([k, nome, tom]) => `<button class="tile ${tom}" data-f="${k}"><span class="n">${num(f[k])}</span><span class="l">${nome}</span></button>`).join("");
+}
+function desenharExtras(){
+  const v = document.body.dataset.v;
+  if(v === "loja") desenharLoja(document.body.dataset.loja);
+  if(v === "alertas") desenharAlertas();
+  $("#t-datas").textContent = datasTexto();
+  $("#s-pe").textContent = "RayIntegration · tela " + BUILD + " · programa " + (RESUMO && RESUMO.servidor || "?");
+  marcarMenu();
+}
+/* menu lateral */
+$("#side-nav").addEventListener("click", e => {
+  const tg = e.target.closest("[data-toggle]");
+  if(tg){
+    if(document.body.classList.contains("side-min") && matchMedia("(min-width:901px)").matches) document.body.classList.remove("side-min");
+    const g = tg.closest(".s-grupo");
+    if(tg.dataset.vai && location.hash !== tg.dataset.vai){ g.classList.add("aberto"); location.hash = tg.dataset.vai; return; }
+    g.classList.toggle("aberto"); return;
+  }
+  const go = e.target.closest("[data-go]");
+  if(go){
+    const d = go.dataset.go;
+    if(d === "#produtos"){ irPara({filtro: go.dataset.filtro || "todos"}); fecharGaveta(); return; }
+    if(d === "#"){ if(location.hash){ location.hash = ""; } else aplicarVista(); return; }
+    if(location.hash === d) aplicarVista(); else location.hash = d;
+    return;
+  }
+  const ac = e.target.closest("[data-acao]");
+  if(ac){ fecharGaveta(); const el = document.querySelector(ac.dataset.acao); if(el) el.click(); }
+  if(e.target.closest("a.s-item")) fecharGaveta();
+});
+/* indicadores e atalhos das telas novas: os mesmos cliques de antes (filtro, loja, ferramenta) */
+document.querySelector(".conteudo").addEventListener("click", e => {
+  const ac = e.target.closest("#tela-loja [data-acao], #tela-ferr [data-acao]");
+  if(ac){ const el = document.querySelector(ac.dataset.acao); if(el) el.click(); return; }
+  const b = e.target.closest("#tela-loja [data-f], #tela-alertas [data-f]");
+  if(b) irPara({filtro: b.dataset.f});
+});
+$("#t-menu").onclick = () => {
+  if(matchMedia("(min-width:901px)").matches){ document.body.classList.toggle("side-min"); try{ localStorage.setItem("ir:menu-min", document.body.classList.contains("side-min") ? "1" : "0"); }catch(e){} }
+  else document.body.classList.toggle("menu-aberto");
+};
+$("#scrim").onclick = fecharGaveta;
+$("#t-imp").onclick = () => $("#b-imp").click();
+try{ if(localStorage.getItem("ir:menu-min") === "1" && matchMedia("(min-width:901px)").matches) document.body.classList.add("side-min"); }catch(e){}
+
+
+/* ---------------------------------------------------------- etapa 2: módulos, problemas, fotos por período (só leitura) */
+const MODULOS = {
+  produtos:{nome:"Todos os Produtos", ic:"box", sub:"Lista completa. Use Filtrar para ver só o que falta conferir, o que já foi conferido ou o estoque zerado.",
+    filtros:[["todos","Todos os produtos"],["nao_conferido","Falta conferir"],["conferido","Já conferidos"],["zerado","Estoque zerado"]]},
+  imagens:{nome:"Imagens", ic:"image", sub:"Produtos e suas fotos. Toque no produto para ver e trocar a foto da prateleira.",
+    filtros:[["todos","Todos"],["com_foto","Com foto"],["sem_foto","Sem foto"]]},
+  estimado:{nome:"Estoque Estimado", ic:"chart", sub:"Contagem + notas − vendas. É um alerta, não uma contagem.",
+    filtros:[["todos","Todos"],["tem_estimado","Com estimativa"],["est_negativo","Vendeu mais do que contei"],["est_baixo","Estimado em três ou menos"]]}
+};
+const PROBLEMAS_F = [["problemas","Todos os problemas"],["vende_sem_estoque","Sem estoque mas à venda"],["parado_com_estoque","Com estoque mas fora de venda"]];
+function filtrarHTML(opcoes, atual){
+  const nome = (opcoes.find(o => o[0] === atual) || opcoes[0])[1];
+  return `<button type="button" class="filtrar-btn">${svgi("tag")} Filtrar: <b>${esc(nome)}</b> ▾</button>
+    <div class="filtrar-menu" hidden>${opcoes.map(([k, n]) => `<button type="button" data-k="${k}" class="${k === atual ? "on" : ""}">${esc(n)}</button>`).join("")}</div>`;
+}
+function baixarArquivo(url){ const a = document.createElement("a"); a.href = url; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
+document.addEventListener("click", e => {
+  const btn = e.target.closest(".filtrar-btn");
+  document.querySelectorAll(".filtrar-menu").forEach(m => { if(!btn || m !== btn.nextElementSibling) m.hidden = true; });
+  if(btn) btn.nextElementSibling.hidden = !btn.nextElementSibling.hidden;
+});
+function desenharModulo(){
+  const M = MODULOS[est.modulo]; if(!M) return;
+  $("#mod-ic").innerHTML = svgi(M.ic); $("#mod-nome").textContent = M.nome; $("#mod-sub").textContent = M.sub;
+  $("#mod-filtrar").innerHTML = filtrarHTML(M.filtros, est.filtro);
+}
+$("#mod-filtrar").addEventListener("click", e => {
+  const b = e.target.closest(".filtrar-menu button"); if(!b) return;
+  est.filtro = b.dataset.k; est.pagina = 1; desenharModulo(); desenharNav(); carregar();
+});
+$("#mod-xlsx").onclick = () => baixarArquivo("/api/exportar.xlsx?" + new URLSearchParams({modulo:est.modulo, q:est.q, filtro:est.filtro, grupo:est.grupo}));
+
+/* Divergências e Alertas: tabela de problemas */
+const PB = {filtro:"problemas", pagina:1, q:"", total:0};
+function rotuloProblema(p){
+  const cs = p.canais || [];
+  if(p.estoque === 0 && cs.some(c => c.vendendo)) return "Sem estoque, mas à venda";
+  if(p.estoque != null && p.estoque > 0 && cs.some(c => !c.vendendo)) return "Com estoque, mas fora de venda";
+  return "";
+}
+async function carregarProblemas(){
+  $("#pb-filtrar").innerHTML = filtrarHTML(PROBLEMAS_F, PB.filtro);
+  const r = await api("/api/produtos?" + new URLSearchParams({q:PB.q, filtro:PB.filtro, pagina:PB.pagina}));
+  PB.total = r.total;
+  $("#pb-linhas").innerHTML = r.itens.map(p => `<tr class="clic" data-id="${p.id}"><td>${esc(p.nome)}<span class="meta">${esc(p.ean || "sem código de barras")}${p.sku ? " · SKU " + esc(p.sku) : ""}</span></td>
+    <td>${esc(rotuloProblema(p))}</td><td class="n">${p.estoque ?? "—"}</td><td>${canal(p.canais,"nuvemshop",p.id)}</td><td>${canal(p.canais,"ifood",p.id)}</td><td>${canal(p.canais,"99food",p.id)}</td></tr>`).join("");
+  $("#pb-vazio").hidden = r.itens.length > 0;
+  const pags = Math.max(1, Math.ceil(r.total / r.por_pagina));
+  $("#pb-conta").textContent = num(r.total) + (r.total === 1 ? " produto" : " produtos");
+  $("#pb-pg").textContent = `Página ${PB.pagina} de ${pags}`;
+  $("#pb-ant").disabled = PB.pagina <= 1; $("#pb-prox").disabled = PB.pagina >= pags;
+}
+$("#pb-filtrar").addEventListener("click", e => { const b = e.target.closest(".filtrar-menu button"); if(!b) return; PB.filtro = b.dataset.k; PB.pagina = 1; carregarProblemas(); });
+$("#pb-ant").onclick = () => { PB.pagina--; carregarProblemas(); };
+$("#pb-prox").onclick = () => { PB.pagina++; carregarProblemas(); };
+let _tpb; $("#pb-q").oninput = () => { clearTimeout(_tpb); _tpb = setTimeout(() => { PB.q = $("#pb-q").value.trim(); PB.pagina = 1; carregarProblemas(); }, 300); };
+$("#pb-linhas").addEventListener("click", e => { const tr = e.target.closest("tr[data-id]"); if(tr) abrir(tr.dataset.id); });
+$("#pb-xlsx").onclick = () => baixarArquivo("/api/exportar.xlsx?" + new URLSearchParams({modulo:"divergencias", q:PB.q, filtro:PB.filtro}));
+
+/* Baixar fotos tiradas: por período, com prévia e confirmação */
+const fmtBytes = b => b >= 1048576 ? (b / 1048576).toLocaleString("pt-BR", {maximumFractionDigits:1}) + " MB" : Math.max(1, Math.round(b / 1024)).toLocaleString("pt-BR") + " KB";
+const dtBR = s => s ? s.slice(8,10) + "/" + s.slice(5,7) + "/" + s.slice(0,4) + " " + s.slice(11,16) : "";
+let fzPeriodo = "";
+$("#b-zip").onclick = e => {
+  e.preventDefault();
+  fzPeriodo = ""; $("#fz-ok").disabled = true; $("#fz-prev").hidden = true;
+  document.querySelectorAll('input[name="fz"]').forEach(r => r.checked = false);
+  $("#dfotos").showModal();
+};
+$("#fz-x").onclick = () => $("#dfotos").close();
+$("#fz-opcoes").addEventListener("change", async e => {
+  const per = e.target.value; fzPeriodo = per; $("#fz-ok").disabled = true;
+  const box = $("#fz-prev"); box.hidden = false; box.className = "aviso"; box.textContent = "Procurando as fotos…";
+  try{
+    const r = await api("/api/fotos/previa?periodo=" + per);
+    if(fzPeriodo !== per) return;
+    box.className = "aviso " + (r.quantidade ? "a-ok" : "a-warn");
+    box.innerHTML = `<b>${esc(r.titulo)}</b><br>Período: ${esc(dtBR(r.de))} até ${esc(dtBR(r.ate))} (horário de Brasília)<br>` +
+      `Fotos encontradas: <b>${num(r.quantidade)}</b><br>Tamanho estimado: <b>${fmtBytes(r.bytes)}</b>` +
+      (r.sem_arquivo ? `<br>${num(r.sem_arquivo)} registro(s) sem o arquivo da foto no computador (não entram).` : "") +
+      (r.fotos_sem_data ? `<br>${num(r.fotos_sem_data)} foto(s) sem data registrada: não entram em nenhum período.` : "") +
+      `<br><small>${esc(r.aviso_data)}</small>` + (r.quantidade ? "" : "<br>Nenhuma foto nesse período.");
+    $("#fz-ok").textContent = r.quantidade ? `Confirmar e baixar ${num(r.quantidade)} foto${r.quantidade === 1 ? "" : "s"} (ZIP)` : "Confirmar e baixar";
+    $("#fz-ok").disabled = !r.quantidade;
+  }catch(err){ box.className = "aviso a-bad"; box.textContent = "Não consegui consultar as fotos: " + err.message; }
+});
+$("#fz-ok").onclick = () => { if(!fzPeriodo) return; baixarArquivo("/api/fotos.zip?periodo=" + fzPeriodo); $("#dfotos").close(); };
+
+
+/* Produtos (sem módulo): todos os filtros que ficavam na coluna antiga agora ficam num menu Filtrar, com as contagens */
+function desenharFiltroGeral(){
+  const el = $("#geral-filtrar"); if(!el || !RESUMO) return;
+  const c = RESUMO.filtros || {};
+  const nome = NOME_FILTRO[est.filtro] || "Todos os produtos";
+  el.innerHTML = `<button type="button" class="filtrar-btn">${svgi("tag")} Filtrar: <b>${esc(nome)}</b> ▾</button>
+    <div class="filtrar-menu largo" hidden>${NAV.map(([t, itens]) => `<h4>${esc(t)}</h4>` + itens.map(([k, n]) =>
+      `<button type="button" data-k="${k}" class="${k === est.filtro ? "on" : ""}"><span>${esc(n)}</span><small>${num(c[k])}</small></button>`).join("")).join("")}</div>`;
+}
+$("#geral-filtrar").addEventListener("click", e => {
+  const b = e.target.closest(".filtrar-menu button"); if(!b) return;
+  est.filtro = b.dataset.k; est.pagina = 1; desenharNav(); carregar();
+});
 
 /* blocos da tela inicial: seta para ocultar, lembra a escolha neste aparelho */
 document.querySelectorAll("#tela-inicio .bloco").forEach(b => {
@@ -652,6 +1221,8 @@ function desenharNav(){
     ? `<button class="chip ativo" id="x-filtro">${esc(NOME_FILTRO[est.filtro])} ✕</button>` : "") +
     (dest ? `<div class="aviso" style="margin:8px 0">Estes são os produtos <b>contados depois</b> do último envio${em ? " (marcado em " + esc(data(em)) + ")" : " (você ainda não marcou nenhum envio)"}. Baixe a lista, suba no destino e depois toque em <button type="button" id="b-marcar" data-d="${dest}" class="pri">Já enviei: marcar agora</button> para a lista zerar.</div>` : "");
   $("#b-filtros").textContent = est.filtro !== "todos" ? "Filtros ●" : "Filtros";
+  if(typeof marcarMenu === "function") marcarMenu();
+  if(typeof desenharFiltroGeral === "function") desenharFiltroGeral();
 }
 async function lerCategorias(botao, depois){
   const t = botao.textContent; botao.disabled = true; botao.textContent = "Lendo as categorias da loja…";
@@ -670,7 +1241,7 @@ function textoEst(p){
   if(p.est_aviso === "peso") return "<br>vende por peso: sem estimativa";
   if(p.estimado == null) return "";
   return `<br><b style="color:${p.estimado < 0 ? "var(--bad)" : "inherit"}">estimado ${fmtN(p.estimado)}</b>` +
-    (p.est_aviso === "periodo" ? `<br><small title="A planilha de vendas inclui o dia da contagem; as vendas desse período não foram descontadas.">⚠ pode estar acima do real</small>` : "");
+    (p.est_aviso === "periodo" ? `<br><small title="A planilha de vendas inclui o dia da contagem; as vendas desse período não foram descontadas.">pode estar acima do real</small>` : "");
 }
 function desenharInicio(){
   const r = RESUMO; if(!r) return; const f = r.filtros;
@@ -681,7 +1252,7 @@ function desenharInicio(){
   $("#tiles-atencao").innerHTML = ATENCAO.map(([k, nome, tom]) =>
     `<button class="tile ${tom}" data-f="${k}"><span class="n">${num(f[k])}</span><span class="l">${nome}</span></button>`).join("");
   $("#lojas").innerHTML = LOJAS.map(([c, nome, ic]) => `<div class="loja">
-    <div><div class="nm">${ic} ${nome}</div><div class="tx">à venda agora<br><small>${(() => { const m = (r.meta || {})[{nuvemshop:"nuvemshop_sync_em", ifood:"ifood_catalogo_em", "99food":"n99_catalogo_em"}[c]]; return m ? "lido em " + data(m) : "ainda não lido"; })()}</small></div></div>
+    <div><div class="nm">${svgi(ic)} ${nome}</div><div class="tx">à venda agora<br><small>${(() => { const m = (r.meta || {})[{nuvemshop:"nuvemshop_sync_em", ifood:"ifood_catalogo_em", "99food":"n99_catalogo_em"}[c]]; return m ? "lido em " + data(m) : "ainda não lido"; })()}</small></div></div>
     <div class="big">${num(f["vendendo_" + c])}</div>
     <div class="loja-acoes"><button class="pri" data-f="vendendo_${c}">Ver à venda</button><button data-f="fora_${c}">Não está (${num(f["fora_" + c])})</button></div></div>`).join("");
   const be = (r.meta || {}).backup_extra, ab = $("#aviso-backup");
@@ -689,8 +1260,8 @@ function desenharInicio(){
   else{
     ab.hidden = false; ab.className = "aviso a-warn";
     ab.innerHTML = be === "erro"
-      ? "⚠ <b>Backup fora do computador falhou</b>" + ((r.meta || {}).backup_extra_detalhe ? " (" + esc(r.meta.backup_extra_detalhe) + ")" : "") + ". Confira se o pendrive/pasta está ligado. A cópia dentro do painel continua sendo feita."
-      : "⚠ <b>Seu estoque só tem cópia neste computador.</b> Se ele queimar ou for roubado, perde tudo. Veja no LEIA-ME “Backup fora do computador” (1 minuto para ligar).";
+      ? "<b>Backup fora do computador falhou</b>" + ((r.meta || {}).backup_extra_detalhe ? " (" + esc(r.meta.backup_extra_detalhe) + ")" : "") + ". Confira se o pendrive/pasta está ligado. A cópia dentro do painel continua sendo feita."
+      : "<b>Seu estoque só tem cópia neste computador.</b> Se ele queimar ou for roubado, perde tudo. Veja no LEIA-ME “Backup fora do computador” (1 minuto para ligar).";
   }
     $("#t-zip").textContent = "Baixar fotos tiradas (" + num(r.fotos_tiradas) + ")";
   const semSite = !(r.categorias_n && r.categorias_n.length);
@@ -717,22 +1288,23 @@ async function carregarResumo(){
   const g = $("#grupo");
   g.innerHTML = '<option value="">Todas as categorias</option>' + listaCats().map(x => `<option value="${esc(x.key)}">${esc(x.nome)} (${num(x.n)})</option>`).join("");
   g.value = est.grupo;
-  desenharNav(); desenharChips(); desenharInicio();
+  desenharNav(); desenharChips(); desenharInicio(); desenharExtras();
   $("#datas").textContent = " · " + datasTexto();
-  $("#rodape").innerHTML = esc(datasTexto()) + "<br>Painel de Estoque · tela versão " + BUILD + " · programa versão " + esc(r.servidor || "?") + (r.pasta ? "<br><small>Pasta do programa: " + esc(r.pasta) + "</small>" : "");
+  $("#rodape").innerHTML = esc(datasTexto()) + "<br>RayIntegration · tela versão " + BUILD + " · programa versão " + esc(r.servidor || "?") + (r.pasta ? "<br><small>Pasta do programa: " + esc(r.pasta) + "</small>" : "");
   $("#i-nuvem").disabled = !r.nuvemshop_configurada;
   if(!r.nuvemshop_configurada) $("#i-nuvem").textContent = "Falta conectar a Nuvemshop (token no config.json)";
 }
 
 const ROT = {nuvemshop:"Site", ifood:"iFood", "99food":"99Food"};
-function canal(itens, nome){
+function canal(itens, nome, pid){
   const cs = itens.filter(c => c.canal === nome), rot = ROT[nome];
-  if(!cs.length) return `<span class="pill p-idle"><span class="rot">${rot}: </span>não está</span>`;
+  const dd = pid ? ` data-pid="${pid}" data-canal="${nome}" data-ven="${cs.length && cs.every(c => c.vendendo) ? 1 : 0}" role="button" tabindex="0"` : "";
+  if(!cs.length) return `<span class="pill p-bad clicavel"${dd} title="Clique para marcar como À VENDA"><span class="rot">${rot}: </span>não está</span>`;
   const vend = cs.filter(c => c.vendendo).length;
   const cls = vend === cs.length ? "p-ok" : vend ? "p-warn" : "p-bad";
   const txt = cs.length > 1 ? `${vend} de ${cs.length} à venda` : (cs[0].vendendo ? "à venda" : "fora de venda");
   const det = cs.length === 1 && cs[0].estoque ? ` · ${cs[0].estoque}` : "";
-  return `<span class="pill ${cls}" title="${esc(cs.map(c => c.status).join(", "))}"><span class="rot">${rot}: </span>${esc(txt)}<span class="det">${esc(det)}</span></span>`;
+  return `<span class="pill ${cls}${pid ? " clicavel" : ""}"${dd} title="${pid ? "Clique para trocar: à venda / fora de venda. " : ""}${esc(cs.map(c => c.status).join(", "))}"><span class="rot">${rot}: </span>${esc(txt)}<span class="det">${esc(det)}</span></span>`;
 }
 
 async function carregar(){
@@ -746,7 +1318,7 @@ async function carregar(){
     <div class="gp"><div class="grupo">${esc((p.grupo || "").toLowerCase())}</div>
     <div class="preco">${brl(p.preco)}</div></div>
     <div class="est"><input type="number" min="0" step="1" inputmode="numeric" value="${p.estoque ?? ""}" placeholder="—" aria-label="Estoque de ${esc(p.nome)}"><small>${p.conferido_em ? "conferido " + data(p.conferido_em) : "não conferido"}${textoEst(p)}</small></div>
-    <div class="canais">${canal(p.canais,"nuvemshop")}${canal(p.canais,"ifood")}${canal(p.canais,"99food")}</div></div>`).join("");
+    <div class="canais">${canal(p.canais,"nuvemshop",p.id)}${canal(p.canais,"ifood",p.id)}${canal(p.canais,"99food",p.id)}</div></div>`).join("");
   $("#vazio").hidden = r.itens.length > 0;
   const pags = Math.max(1, Math.ceil(r.total / r.por_pagina));
   $("#conta").textContent = num(r.total) + (r.total === 1 ? " produto" : " produtos");
@@ -790,29 +1362,60 @@ async function abrir(id){
   let catsLista = []; try{ catsLista = (await api("/api/categorias")).itens; }catch(e){}
   $("#d-nome").textContent = p.nome;
   const nomes = {nuvemshop:"Nuvemshop", ifood:"iFood", "99food":"99Food"};
-  const fotoTxt = p.foto_local ? "📷 Trocar a foto tirada" : (p.foto ? "📷 Tirar outra foto" : "📷 Sem foto: tirar foto na prateleira");
+  const num2 = v => v != null && v !== "" ? String(v).replace(".", ",") : "";
+  const unicoSite = p.canais.filter(c => c.canal === "nuvemshop").length === 1;
+  const precosEntrega = ["ifood","99food","nuvemshop"].map(c => {
+    const cs = p.canais.filter(x => x.canal === c && x.preco != null);
+    return cs.length ? `<span class="pe"><b>${nomes[c]}</b> ${esc(brl(cs[0].preco))}${cs.length > 1 ? " (+" + (cs.length - 1) + ")" : ""}</span>` : `<span class="pe off"><b>${nomes[c]}</b> —</span>`;
+  }).join("");
+  const imagem = p.foto
+    ? `<div class="ficha-img"><img id="f-img" src="${esc(mini(p.foto, 480))}" alt="" title="Clique para ampliar"></div>
+       <div class="ficha-img-btns">
+         <button type="button" id="f-trocar" title="Trocar imagem" aria-label="Trocar imagem"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12A9 9 0 0 1 18.5 5.8L21 8"/><path d="M21 3v5h-5"/><path d="M3 21v-5h5"/></svg></button>
+         <button type="button" id="f-excluir" title="Excluir imagem" aria-label="Excluir imagem"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></button></div>`
+    : `<button type="button" class="ficha-img vazio" id="f-add" title="Adicionar imagem"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4-4L5 21"/></svg><span>Adicionar imagem</span></button>`;
+  const cap = `<label class="btn-foto2 pequeno" for="f-det" title="Fotografar na prateleira">${p.foto_local ? "Tirar outra foto" : "Tirar foto na prateleira"}<input type="file" id="f-det" accept="image/*" capture="environment" hidden></label>`;
+  const campo = (rot, idc, val, extra) => `<label class="fc"><span>${rot}</span><input id="${idc}" value="${esc(val)}" autocomplete="off" ${extra || ""}></label>`;
   $("#d-corpo").innerHTML = `
-    <div>${p.foto ? `<img class="foto-grande" src="${esc(mini(p.foto, 480))}" alt="">` : ""}
-      <label class="btn-foto2 ${p.foto ? "" : "destaque"}" for="f-det" style="margin-top:10px">${fotoTxt}<input type="file" id="f-det" accept="image/*" capture="environment" hidden></label>
-      <div id="det-foto-msg" class="sub" role="status"></div></div>
-    <details class="edit-box" id="edit-box"><summary>✏️ Editar produto (nome, descrição, preço, categoria)</summary>
-      <label class="campo" for="e-nome">Nome</label><input id="e-nome" value="${esc(p.nome)}" maxlength="150" autocomplete="off">
-      <label class="campo" for="e-preco">Preço de venda (R$)</label><input id="e-preco" inputmode="decimal" value="${p.preco != null ? String(p.preco).replace(".", ",") : ""}" autocomplete="off">
-      <label class="campo" for="e-desc">Descrição do produto <small>(o que o cliente lê; só fatos da embalagem)</small></label><textarea id="e-desc" rows="5" maxlength="2000" placeholder="Ex.: Pacote com 100 unidades. Medidas 20 x 30 cm.">${esc(p.descricao || "")}</textarea>
-      <label class="campo" for="e-ean">Código de barras</label><input id="e-ean" inputmode="numeric" value="${esc(p.ean || "")}" autocomplete="off">
-      <label class="campo" for="e-cat">Categoria da loja</label><select id="e-cat"><option value="">— sem categoria —</option>${catsLista.map(k => `<option value="${esc(k.id)}" ${k.id === p.categoria_id ? "selected" : ""}>${esc(k.nome)}</option>`).join("")}</select>
-      ${catsLista.length ? "" : '<button id="e-lercats" style="margin-top:6px">Ler categorias da loja agora</button>'}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="pri" id="e-salvar">Salvar no painel</button>
-      ${p.canais.filter(c => c.canal === "nuvemshop").length === 1 ? '<button id="e-site">Salvar e enviar ao site</button>' : ""}</div>
-      <div id="e-msg" role="status" style="margin-top:6px"></div></details>
+    <div class="ficha-topo">
+      <div class="ficha-esq">${imagem}<input type="file" id="f-arq" accept="image/*" hidden>${cap}<div id="det-foto-msg" class="sub" role="status"></div></div>
+      <div class="ficha-dir">
+        <label class="fc"><span>Nome do produto</span><input id="e-nome" value="${esc(p.nome)}" maxlength="150" autocomplete="off"></label>
+        <label class="fc"><span>Descrição <small>(texto simples, compatível com todas as lojas)</small></span><textarea id="e-desc" rows="4" maxlength="3000">${esc(p.descricao || "")}</textarea></label>
+        <div class="ficha-precos">
+          <label class="fc"><span>Preço Loja (R$)</span><input id="e-preco" inputmode="decimal" value="${num2(p.preco)}" autocomplete="off"></label>
+          <div class="fc"><span>Preço Delivery <small>(só leitura: cada loja tem o seu)</small></span><div class="entrega">${precosEntrega}</div></div>
+        </div>
+      </div>
+    </div>
+    <section class="ficha-sec"><h4>Propriedades</h4>
+      <div class="ficha-grade g5">
+        ${campo("Peso (gramas)", "e-peso", num2(p.peso_g), 'inputmode="decimal"')}
+        ${campo("Volume", "e-volume", p.volume || "", 'maxlength="40" placeholder="ex.: 500 ml"')}
+        <label class="fc"><span>Quantidade</span><input value="" disabled placeholder="campo ainda não existe" title="Este campo ainda não existe no cadastro do painel"></label>
+        ${campo("Unidade", "e-um", p.unidade_medida || "", 'list="l-um" maxlength="30"')}
+        ${campo("Tipo de embalagem", "e-emb", p.tipo_embalagem || "", 'list="l-emb" maxlength="60"')}
+      </div>
+      <datalist id="l-um">${["Unidade","Pacote","Caixa","Fardo","Kit","g","kg","ml","L","m","cm"].map(x => `<option value="${x}">`).join("")}</datalist>
+      <datalist id="l-emb">${["Pacote","Caixa","Saco","Frasco","Garrafa","Lata","Pote","Rolo","Cartela","Sachê"].map(x => `<option value="${x}">`).join("")}</datalist>
+    </section>
+    <section class="ficha-sec"><h4>Identificação</h4>
+      <div class="ficha-grade g3">
+        ${campo("Código de barras", "e-ean", p.ean || "", 'inputmode="numeric"')}
+        <label class="fc"><span>SKU</span><input value="${esc(p.sku || "")}" readonly title="O SKU vem do Gestor Z e não é editado aqui"></label>
+        <label class="fc"><span>Marca</span><input value="" disabled placeholder="campo ainda não existe" title="Este campo ainda não existe no cadastro do painel"></label>
+        <label class="fc"><span>Categoria</span><select id="e-cat"><option value="">— sem categoria —</option>${catsLista.map(k => `<option value="${esc(k.id)}" ${k.id === p.categoria_id ? "selected" : ""}>${esc(k.nome)}</option>`).join("")}</select>${catsLista.length ? "" : '<button type="button" id="e-lercats" style="margin-top:6px">Ler categorias da loja agora</button>'}</label>
+        <label class="fc span2"><span>URL para imagem</span><span class="com-copiar"><input id="e-url" value="${esc(p.foto_url || "")}" readonly title="Endereço da imagem no site (só leitura)"><button type="button" id="e-copiar">Copiar</button></span></label>
+      </div>
+    </section>
+    <details class="ficha-sec comp" id="ficha-comp"><summary>Informações complementares e integrações</summary>
+    <div class="comp-corpo">
     <dl>
-      <dt>Código de barras</dt><dd>${esc(p.ean) || "—"}</dd>
-      <dt>SKU (Nuvemshop)</dt><dd>${esc(p.sku) || "—"}</dd>
       <dt>Código Gestor Z</dt><dd>${esc(p.gz_codigo) || "—"}</dd>
-      <dt>Categoria da loja</dt><dd>${esc(p.categoria_nome) || "—"}</dd>
       <dt>Grupo (Gestor Z)</dt><dd>${esc(p.grupo) || "—"}</dd>
       ${p.origem === "manual" ? "<dt>Origem</dt><dd>Cadastrado à mão no painel (falta cadastrar nas lojas)</dd>" : ""}
       <dt>Preço no caixa</dt><dd>${brl(p.preco) || "—"}</dd>
+      ${p.preco_gz != null ? `<dt>Preço oficial (Gestor Z)</dt><dd>${brl(p.preco_gz)}</dd>` : ""}
       <dt>Custo</dt><dd>${p.custo ? brl(p.custo) : "—"}</dd>
       <dt>Estoque oficial</dt><dd><b>${p.estoque ?? "não conferido"}</b>${p.conferido_em ? " · " + data(p.conferido_em) : ""}</dd>
       <dt>Estoque estimado</dt><dd>${p.estimado != null ? "<b>" + fmtN(p.estimado) + "</b> (contagem + notas − vendas do caixa e do site; iFood e 99 ainda não entram)" : (p.est_aviso === "peso" ? "vende por peso: sem estimativa" : "precisa de contagem")}</dd>
@@ -823,7 +1426,7 @@ async function abrir(id){
       <dt>Última compra</dt><dd>${esc(p.ultima_compra) || "—"}</dd>
     </dl>
     <div><h4>Lojas online</h4>${p.canais.length ? `<div class="rolagem"><table class="mini"><thead><tr><th>Loja</th><th>Nome lá</th><th>Preço</th><th>Estoque</th><th>Situação</th></tr></thead><tbody>${
-      p.canais.map(c => `<tr><td>${nomes[c.canal]}</td><td>${esc(c.nome) || "—"}</td><td>${brl(c.preco) || "—"}</td><td>${esc(c.estoque) || "—"}</td><td><span class="pill ${c.vendendo ? "p-ok" : "p-bad"}">${esc(c.status)}</span></td></tr>`).join("")}</tbody></table></div>` : "Este produto não está em nenhuma loja online."}</div>
+      p.canais.map(c => `<tr><td>${nomes[c.canal]}</td><td>${esc(c.nome) || "—"}</td><td>${brl(c.preco) || "—"}</td><td>${esc(c.estoque) || "—"}</td><td><span class="pill ${c.vendendo ? "p-ok" : "p-bad"}">${esc(c.status)}</span></td></tr>`).join("")}</tbody></table></div>` : "Este produto ainda não está em nenhuma loja online."}</div>
     ${p.movimento ? `<div><h4>Desde a contagem (${esc(p.movimento.contagem_em)})</h4>
       <div class="rolagem"><table class="mini"><tbody>${
         p.movimento.entradas.map(e => `<tr><td>${esc(e.emissao)}</td><td>entrou</td><td>+${fmtN(e.unidades)} un (${fmtN(e.quantidade)} × ${fmtN(e.fator)}) · ${esc(e.fornecedor)}</td></tr>`).join("") +
@@ -831,18 +1434,35 @@ async function abrir(id){
         (p.movimento.site || []).map(v => `<tr><td>${esc(v.dia)}</td><td>vendeu</td><td>−${fmtN(v.qtd)} no site (pedido ${esc(v.numero)})</td></tr>`).join("") ||
         "<tr><td>Nenhuma nota nem venda importada depois da contagem.</td></tr>"}</tbody></table></div>
       <p class="m" style="color:var(--muted);font-size:13px">Vendas do iFood e da 99 ainda não entram na conta.</p></div>` : ""}
-    <div><h4>Observação</h4><textarea id="d-obs">${esc(p.obs)}</textarea><div style="margin-top:8px"><button class="pri" id="d-salvar">Salvar observação</button></div></div>
+    <div><h4>Observação</h4><textarea id="d-obs" rows="3">${esc(p.obs)}</textarea></div>
     <div><h4>Histórico</h4>${p.historico.length ? `<div class="rolagem"><table class="mini"><tbody>${
-      p.historico.map(h => `<tr><td>${data(h.quando)}</td><td>${esc(h.campo)}</td><td>${esc(h.de) || "—"} → ${esc(h.para) || "—"}</td></tr>`).join("")}</tbody></table></div>` : "Nenhuma alteração ainda."}</div>`;
+      p.historico.map(h => `<tr><td>${data(h.quando)}</td><td>${esc(h.campo)}</td><td>${esc(h.de) || "—"} → ${esc(h.para) || "—"}</td></tr>`).join("")}</tbody></table></div>` : "Nenhuma alteração ainda."}</div>
+    </div></details>`;
+  $("#d-rodape").innerHTML = `<span id="e-msg" role="status"></span><span class="grow"></span>
+    <button type="button" id="f-cancelar">Cancelar</button>
+    ${unicoSite ? '<button type="button" id="e-site" title="Salva e também muda nome, preço e categoria na Nuvemshop (pede confirmação)">Salvar e enviar ao site</button>' : ""}
+    <button type="button" class="pri" id="e-salvar">Salvar alterações</button>`;
+
+  const ids = ["e-nome","e-desc","e-preco","e-peso","e-volume","e-um","e-emb","e-ean","e-cat","d-obs"];
+  const lerForm = () => Object.fromEntries(ids.map(k => [k, $("#" + k).value]));
+  const inicial = JSON.stringify(lerForm());
+  FICHA = {id, suja: () => JSON.stringify(lerForm()) !== inicial};
+  const marcar = () => { $("#e-salvar").disabled = !FICHA.suja(); $("#e-msg").textContent = FICHA.suja() ? "Alterações não salvas" : ""; $("#e-msg").className = FICHA.suja() ? "aviso-msg" : ""; };
+  ids.forEach(k => { $("#" + k).addEventListener("input", marcar); $("#" + k).addEventListener("change", marcar); });
+  marcar();
+
   const salvarEdicao = async () => {
-    const corpo = {nome:$("#e-nome").value, descricao:$("#e-desc").value, preco:$("#e-preco").value, ean:$("#e-ean").value, categoria_id:$("#e-cat").value, quem:quemContando()};
+    const corpo = {nome:$("#e-nome").value, preco:$("#e-preco").value, ean:$("#e-ean").value, categoria_id:$("#e-cat").value,
+      descricao:$("#e-desc").value, peso_g:$("#e-peso").value, volume:$("#e-volume").value,
+      unidade_medida:$("#e-um").value, tipo_embalagem:$("#e-emb").value, obs:$("#d-obs").value, quem:quemContando()};
     $("#e-msg").className = ""; $("#e-msg").textContent = "Salvando…";
     await api("/api/produto/" + id, {method:"POST", body:JSON.stringify(corpo)});
   };
-  if($("#e-lercats")) $("#e-lercats").onclick = e => lerCategorias(e.target, async () => { await abrir(id); $("#edit-box").open = true; });
+  const aviso = (txt, ok) => { $("#e-msg").className = ok ? "ok-msg" : "erro-msg"; $("#e-msg").textContent = txt; };
+  if($("#e-lercats")) $("#e-lercats").onclick = e => lerCategorias(e.target, async () => { await abrir(id); });
   $("#e-salvar").onclick = async () => {
-    try{ await salvarEdicao(); carregar(); carregarResumo(); await abrir(id); $("#edit-box").open = true; $("#e-msg").className = "ok-msg"; $("#e-msg").textContent = "Salvo no painel."; }
-    catch(e){ $("#e-msg").className = "erro-msg"; $("#e-msg").textContent = e.message; }
+    try{ await salvarEdicao(); carregar(); carregarResumo(); await abrir(id); aviso("Salvo no painel.", true); }
+    catch(e){ aviso(e.message, false); }
   };
   if($("#e-site")) $("#e-site").onclick = async () => {
     try{
@@ -852,22 +1472,61 @@ async function abrir(id){
       if(($("#e-cat").value || "") !== (p.categoria_id || "")) campos.push("categoria");
       if(($("#e-desc").value || "").trim() !== (p.descricao || "").trim() && $("#e-desc").value.trim()) campos.push("descricao");
       await salvarEdicao();
-      if(!campos.length){ $("#e-msg").className = "erro-msg"; $("#e-msg").textContent = "Nada mudou em nome, descrição, preço ou categoria, então não há o que enviar."; return; }
+      if(!campos.length){ aviso("Salvo no painel. Nada mudou em nome, preço ou categoria, então não há o que enviar.", false); return; }
       const rot = {nome:"o nome", preco:"o preço", categoria:"a categoria", descricao:"a descrição"};
-      if(!confirm("Vou mudar só " + campos.map(c => rot[c]).join(", ") + " deste produto também na Nuvemshop (os clientes veem se ele estiver publicado). Confirmar?")){ $("#e-msg").textContent = "Salvo só no painel."; return; }
+      if(!confirm("Vou mudar só " + campos.map(c => rot[c]).join(", ") + " deste produto também na Nuvemshop (os clientes veem se ele estiver publicado). Confirmar?")){ aviso("Salvo só no painel.", true); FICHA.suja = () => false; return; }
       $("#e-msg").textContent = "Enviando para a loja…";
       await api("/api/nuvemshop/produto/" + id, {method:"POST", body:JSON.stringify({campos, quem:quemContando()})});
-      carregar(); carregarResumo(); await abrir(id); $("#edit-box").open = true; $("#e-msg").className = "ok-msg"; $("#e-msg").textContent = "Salvo no painel e enviado ao site.";
-    }catch(e){ $("#e-msg").className = "erro-msg"; $("#e-msg").textContent = e.message; }
+      carregar(); carregarResumo(); await abrir(id); aviso("Salvo no painel e enviado ao site.", true);
+    }catch(e){ aviso(e.message, false); }
+  };
+  $("#f-cancelar").onclick = () => fecharFicha();
+  $("#e-copiar").onclick = async () => { const v = $("#e-url").value; if(!v){ aviso("Este produto não tem URL de imagem.", false); return; } try{ await navigator.clipboard.writeText(v); aviso("URL copiada.", true); }catch(e){ $("#e-url").select(); document.execCommand("copy"); aviso("URL copiada.", true); } };
+
+  // ----- imagem
+  const msgFoto = t => { $("#det-foto-msg").textContent = t; };
+  const escolher = () => $("#f-arq").click();
+  if($("#f-add")) $("#f-add").onclick = escolher;
+  if($("#f-trocar")) $("#f-trocar").onclick = escolher;
+  if($("#f-img")) $("#f-img").onclick = () => { $("#zoom-img").src = p.foto; $("#dzoom").showModal(); };
+  if($("#f-excluir")) $("#f-excluir").onclick = async () => {
+    const soSite = !p.foto_local;
+    const t = soSite ? "Remover do cadastro local o endereço da imagem do site? (A imagem na Nuvemshop não é apagada; uma nova leitura da loja pode trazê-lo de volta.)"
+                     : "Excluir a imagem deste produto do cadastro local? Uma cópia do arquivo fica guardada na pasta backups.";
+    if(!confirm(t)) return;
+    try{ await api("/api/foto/" + id + "/excluir", {method:"POST", body:JSON.stringify({limpar_url: soSite}), headers:{"X-Quem":encodeURIComponent(quemContando())}}); carregar(); carregarResumo(); await abrir(id); }
+    catch(e){ msgFoto("Não consegui excluir: " + e.message); }
+  };
+  $("#f-arq").onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ""; if(!f) return;
+    try{
+      const url = URL.createObjectURL(f); const im = new Image(); im.src = url; await im.decode();
+      const prep = await reduzirFoto(f);
+      const kb = b => b >= 1048576 ? (b / 1048576).toFixed(2).replace(".", ",") + " MB" : Math.round(b / 1024) + " KB";
+      $("#prev-img").src = url;
+      $("#prev-info").innerHTML = `Original: <b>${im.naturalWidth} × ${im.naturalHeight}</b> px · <b>${kb(f.size)}</b>${f.size > 1048576 ? ' <span class="pill p-warn">acima de 1 MB</span>' : ""}<br>Como será salva: JPEG reduzido · <b>${kb(prep.size)}</b>${prep.size > 1048576 ? ' <span class="pill p-warn">acima de 1 MB</span>' : ""}`;
+      $("#prev-ok").onclick = async () => {
+        $("#prev-ok").disabled = true; msgFoto("Enviando a imagem…");
+        try{ await enviarFoto(id, f); $("#dprev").close(); URL.revokeObjectURL(url); carregar(); carregarResumo(); await abrir(id); }
+        catch(err){ msgFoto("Não consegui salvar a imagem: " + err.message); }
+        $("#prev-ok").disabled = false;
+      };
+      $("#prev-cancel").onclick = () => { $("#dprev").close(); URL.revokeObjectURL(url); };
+      $("#dprev").showModal();
+    }catch(err){ msgFoto("Não consegui abrir esse arquivo como imagem."); }
   };
   $("#f-det").onchange = async e => {
     const f = e.target.files[0]; e.target.value = ""; if(!f) return;
-    $("#det-foto-msg").textContent = "Enviando a foto…";
+    msgFoto("Enviando a foto…");
     try{ await enviarFoto(id, f); await abrir(id); carregar(); carregarResumo(); }
-    catch(err){ $("#det-foto-msg").textContent = "Não consegui salvar a foto: " + err.message; }
+    catch(err){ msgFoto("Não consegui salvar a foto: " + err.message); }
   };
-  $("#d-salvar").onclick = async () => { await api("/api/produto/" + id, {method:"POST", body:JSON.stringify({obs: $("#d-obs").value})}); abrir(id); };
   if(!$("#dlg").open) $("#dlg").showModal();
+}
+let FICHA = null;
+function fecharFicha(){
+  if(FICHA && FICHA.suja() && !confirm("Há alterações não salvas nesta ficha. Sair e descartar?")) return;
+  FICHA = null; $("#dlg").close();
 }
 
 function recarregar(topo){ if(topo) window.scrollTo({top:0}); desenharNav(); desenharChips(); carregar(); }
@@ -917,7 +1576,9 @@ $("#linhas").addEventListener("keydown", e => {
   if(prox) prox.querySelector("input").focus();
 });
 $("#linhas").addEventListener("click", e => { const n = e.target.closest(".nome,.foto"); if(n) abrir(n.closest(".lin").dataset.id); });
-$("#d-x").onclick = () => $("#dlg").close();
+$("#d-x").onclick = () => fecharFicha();
+$("#dlg").addEventListener("cancel", e => { if(FICHA && FICHA.suja()){ e.preventDefault(); fecharFicha(); } });
+$("#zoom-x").onclick = () => $("#dzoom").close();
 const abrirImportar = () => { $("#msg").textContent = ""; $("#dimp").showModal(); };
 $("#b-imp").onclick = abrirImportar; $("#b-imp2").onclick = abrirImportar;
 $("#i-x").onclick = () => $("#dimp").close();
@@ -927,7 +1588,22 @@ $("#s-x").onclick = () => $("#dsync").close();
 
 /* ------------------------------------------------ enviar estoque para a Nuvemshop */
 let sinc = {modo:"zerar", previa:null, ultimo:"", sel:new Set()};
-const BUILD = "9.14";
+
+/* clique na etiqueta da loja: marca à venda / fora de venda SÓ no painel (não envia às lojas) */
+document.addEventListener("click", async e => {
+  const b = e.target.closest(".pill.clicavel[data-pid]"); if(!b || b.dataset.busy) return;
+  e.stopPropagation();
+  if(b.dataset.canal === "nuvemshop"){ abrirItemSite(+b.dataset.pid); return; }
+  const quer = b.dataset.ven === "1" ? 0 : 1, rot = ROT[b.dataset.canal];
+  b.dataset.busy = 1;
+  try{
+    await api("/api/produto/" + b.dataset.pid + "/canal", {method:"POST", body:JSON.stringify({canal:b.dataset.canal, vendendo:quer, quem:quemContando()}), headers:{"Content-Type":"application/json"}});
+    if(document.body.dataset.v === "alertas") await carregarProblemas(); else await carregar();
+  }catch(err){ alert("Não deu para marcar: " + err.message); }
+  delete b.dataset.busy;
+}, true);
+document.addEventListener("keydown", e => { if((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".pill.clicavel[data-pid]")){ e.preventDefault(); e.target.click(); } });
+const BUILD = "11.1";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
@@ -949,7 +1625,7 @@ async function desenharSync(){
     return;
   }
   const bk = (await api("/api/nuvemshop/backups")).itens.filter(b => b.desfazer).slice(0, 5);
-  c.innerHTML = `<section><b>Nuvemshop conectada ✔</b>
+  c.innerHTML = `<section><b>Nuvemshop conectada ✓</b>
       <p>Primeiro você vê o que vai mudar. Só grava quando você confirmar, e sempre guarda um backup para desfazer.</p>
       <label class="op"><input type="radio" name="modo" value="zerar" checked><span><b>Só zerar o que acabou</b> (recomendado)<br><small>Produtos contados com 0 passam a aparecer sem estoque no site.</small></span></label>
       <label class="op"><input type="radio" name="modo" value="repor"><span><b>Zerar e repor as quantidades contadas</b><br><small>Também grava no site a quantidade contada dos outros produtos, e o site passa a controlar o estoque deles.</small></span></label>
@@ -1013,13 +1689,13 @@ async function desfazerSync(arquivo){
 function acompanhar(verbo){
   const iv = setInterval(async () => {
     const s = await api("/api/tarefa");
-    if(s.rodando){ $("#s-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}</div>`; return; }
-    clearInterval(iv);
-    if(s.erro){ $("#s-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {};
+    if(s.rodando){ $("#s-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
+    clearInterval(iv); const aberto = $("#dsync").open;
+    if(s.erro){ avisar("Não deu certo (tarefa do estoque): " + s.erro, true); $("#s-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
+    const r = s.resultado || {}; avisar("Pronto (tarefa do estoque): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
     sinc.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} ${verbo}${r.gravados === 1 ? "" : "s"} e conferidos na loja${r.pulados ? " · " + num(r.pulados) + " pulados (já estavam certos ou mudaram)" : ""}.${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Não gravou: " + esc(r.falharam.join("; ")) : ""}</div>`;
     $("#s-andamento").innerHTML = sinc.ultimo;
-    carregarResumo(); carregar(); desenharSync();
+    carregarResumo(); carregar(); if(aberto) desenharSync();
   }, 1500);
 }
 
@@ -1087,9 +1763,9 @@ async function abrirCruzamento(tipo, manter){
     <p style="font-size:13px">Esperado: <b>Site = preço do Gestor Z</b> · <b>iFood e 99Food = preço do Gestor Z ÷ ${String(d.divisor).replace(".", ",")}</b> · diferenças de até ${br(d.tolerancia)} não contam.</p>
     <p style="font-size:12px;color:var(--muted)">Dados usados: ${tx("gestorz_importado_em", "Gestor Z")} · ${tx("nuvemshop_sync_em", "Nuvemshop lida em")} · ${tx("ifood_catalogo_em", "catálogo iFood de")} · ${tx("n99_catalogo_em", "catálogo 99 de")}. Para o cruzamento valer, importe o Gestor Z e os catálogos de novo.</p>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${Object.entries(d.tipos).map(([k, n]) => `<button type="button" class="${cz.tipo === k ? "pri" : ""}" data-t="${k}">${esc(n)} (${num(d.contagens[k])})</button>`).join("")}<button type="button" class="${cz.tipo === "" ? "pri" : ""}" data-t="">Tudo com alerta</button></div></section>
-    <section>${d.itens.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${cz.tipo === "sem_oficial" ? '<button type="button" class="pri" id="cz-massa">🔎 Preencher os preços pelo Gestor Z (ver sugestões de todos)</button>' : ""}<button type="button" id="cz-todos">Marcar todos desta lista</button><button type="button" id="cz-nenhum">Desmarcar</button><button type="button" class="pri" id="cz-aplicar">Aplicar o preço oficial no painel (<span id="cz-n">0</span>)</button>${cz.tipo === "sem_oficial" ? '<button type="button" class="pri" id="cz-painel-oficial">Usar o preço que já está no painel como oficial nos marcados</button>' : ""}<button type="button" id="cz-csv">Baixar esta lista (CSV)</button></div>
+    <section>${d.itens.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${cz.tipo === "sem_oficial" ? '<button type="button" class="pri" id="cz-massa">Preencher os preços pelo Gestor Z (ver sugestões de todos)</button>' : ""}<button type="button" id="cz-todos">Marcar todos desta lista</button><button type="button" id="cz-nenhum">Desmarcar</button><button type="button" class="pri" id="cz-aplicar">Aplicar o preço oficial no painel (<span id="cz-n">0</span>)</button>${cz.tipo === "sem_oficial" ? '<button type="button" class="pri" id="cz-painel-oficial">Usar o preço que já está no painel como oficial nos marcados</button>' : ""}<button type="button" id="cz-csv">Baixar esta lista (CSV)</button></div>
       <p style="font-size:12px;color:var(--muted)">“Aplicar” só muda o preço <b>no painel</b>. Depois use as ferramentas de envio (iFood API: “Só atualizar preço…”, Planilhas dos apps, Nuvemshop) para levar o preço certo às lojas. Nada é enviado por aqui.${d.cortou ? " Mostrando só os primeiros " + d.itens.length + " de " + d.total + "." : ""}</p>
-      <div class="rolagem"><table class="mini"><thead><tr><th></th><th>Produto</th><th>Oficial</th><th>Apps ÷</th><th>Painel</th><th>Site</th><th>iFood</th><th>99Food</th></tr></thead><tbody>${d.itens.map(i => `<tr data-id="${i.id}"><td>${i.oficial || (cz.tipo === "sem_oficial" && i.painel) ? `<input type="checkbox" data-i="${i.id}" ${cz.marcados.has(i.id) ? "checked" : ""}>` : ""}</td><td>${esc(i.nome)}<br><small style="color:var(--muted)">${esc(i.ean || "sem código")}${i.contado != null ? " · contado " + i.contado : ""}</small></td><td><b>${br(i.oficial)}</b>${i.oficial ? "" : `<div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap"><input class="cz-pin" data-i="${i.id}" inputmode="decimal" placeholder="R$" style="width:70px"><button type="button" class="cz-salvar pri" data-i="${i.id}" style="font-size:12px">Salvar preço</button></div>${i.painel ? `<button type="button" class="cz-usar-painel" data-i="${i.id}" data-p="${i.painel}" style="font-size:12px;margin-top:3px">Usar ${br(i.painel)} (do painel)</button><br>` : ""}${cz.sugPorId[i.id] ? `<div style="margin-top:4px;font-size:12px;border-top:1px dashed var(--line);padding-top:3px">Sugestão do Gestor Z (${Math.round(cz.sugPorId[i.id].parecido * 100)}%): <b>${esc(cz.sugPorId[i.id].nome)}</b>${cz.sugPorId[i.id].tamanho_igual === false ? ' <b style="color:var(--bad)">(tamanho diferente)</b>' : ""}<br><button type="button" class="cz-usar-sug" data-i="${i.id}" data-r="${cz.sugPorId[i.id].id}" style="font-size:12px;margin-top:3px">Usar ${br(cz.sugPorId[i.id].preco)}</button></div>` : '<div style="margin-top:4px;font-size:12px;color:var(--muted)">sem sugestão no Gestor Z</div>'}`}</td><td>${br(i.esperado_apps)}</td><td${ruim(i, "painel")}>${br(i.painel)}</td><td${ruim(i, "site")}>${br(i.site)}</td><td${ruim(i, "ifood")}>${br(i.ifood)}</td><td${ruim(i, "n99")}>${br(i.n99)}</td></tr>`).join("")}</tbody></table></div>` : "<p>Nada com alerta nesta lista. 👍</p>"}</section>
+      <div class="rolagem"><table class="mini"><thead><tr><th></th><th>Produto</th><th>Oficial</th><th>Apps ÷</th><th>Painel</th><th>Site</th><th>iFood</th><th>99Food</th></tr></thead><tbody>${d.itens.map(i => `<tr data-id="${i.id}"><td>${i.oficial || (cz.tipo === "sem_oficial" && i.painel) ? `<input type="checkbox" data-i="${i.id}" ${cz.marcados.has(i.id) ? "checked" : ""}>` : ""}</td><td>${esc(i.nome)}<br><small style="color:var(--muted)">${esc(i.ean || "sem código")}${i.contado != null ? " · contado " + i.contado : ""}</small></td><td><b>${br(i.oficial)}</b>${i.oficial ? "" : `<div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap"><input class="cz-pin" data-i="${i.id}" inputmode="decimal" placeholder="R$" style="width:70px"><button type="button" class="cz-salvar pri" data-i="${i.id}" style="font-size:12px">Salvar preço</button></div>${i.painel ? `<button type="button" class="cz-usar-painel" data-i="${i.id}" data-p="${i.painel}" style="font-size:12px;margin-top:3px">Usar ${br(i.painel)} (do painel)</button><br>` : ""}${cz.sugPorId[i.id] ? `<div style="margin-top:4px;font-size:12px;border-top:1px dashed var(--line);padding-top:3px">Sugestão do Gestor Z (${Math.round(cz.sugPorId[i.id].parecido * 100)}%): <b>${esc(cz.sugPorId[i.id].nome)}</b>${cz.sugPorId[i.id].tamanho_igual === false ? ' <b style="color:var(--bad)">(tamanho diferente)</b>' : ""}<br><button type="button" class="cz-usar-sug" data-i="${i.id}" data-r="${cz.sugPorId[i.id].id}" style="font-size:12px;margin-top:3px">Usar ${br(cz.sugPorId[i.id].preco)}</button></div>` : '<div style="margin-top:4px;font-size:12px;color:var(--muted)">sem sugestão no Gestor Z</div>'}`}</td><td>${br(i.esperado_apps)}</td><td${ruim(i, "painel")}>${br(i.painel)}</td><td${ruim(i, "site")}>${br(i.site)}</td><td${ruim(i, "ifood")}>${br(i.ifood)}</td><td${ruim(i, "n99")}>${br(i.n99)}</td></tr>`).join("")}</tbody></table></div>` : "<p>Nada com alerta nesta lista.</p>"}</section>
     <div id="cz-res" role="status"></div>`;
   const cont = () => { const n = $("#cz-n"); if(n) n.textContent = cz.marcados.size; };
   cont();
@@ -1157,7 +1833,7 @@ async function abrirCruzamento(tipo, manter){
         $("#cz-res").innerHTML = `<section><b>Preços do Gestor Z para produtos sem preço</b>
           <p style="font-size:13px">Vêm marcados só os <b>muito parecidos</b> (mesmas palavras e mesmo tamanho). Os outros, <b>confira o nome</b> antes de marcar. Aplicar grava o preço no painel e não envia nada às lojas.</p>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><button type="button" class="pri" id="cz-aplicar-sug">Aplicar os marcados</button><span id="cz-sug-n"></span></div>
-          <div class="rolagem"><table class="mini"><thead><tr><th></th><th>Seu produto</th><th>Produto do Gestor Z</th><th>Preço</th><th>Parecido</th></tr></thead><tbody>${r.itens.map((i, k) => i.sugestao ? `<tr><td><input type="checkbox" data-s="${k}" ${i.sugestao.auto ? "checked" : ""}></td><td>${esc(i.nome)}</td><td>${esc(i.sugestao.nome)}${i.sugestao.tamanho_igual === false ? ' <b style="color:var(--bad)">(tamanho diferente)</b>' : ""}</td><td><b>${br(i.sugestao.preco)}</b></td><td>${Math.round(i.sugestao.parecido * 100)}%${i.sugestao.auto ? " ✔" : ""}</td></tr>` : `<tr><td></td><td>${esc(i.nome)}</td><td colspan="3"><small>nenhum parecido no Gestor Z: informe o preço à mão</small></td></tr>`).join("")}</tbody></table></div></section>`;
+          <div class="rolagem"><table class="mini"><thead><tr><th></th><th>Seu produto</th><th>Produto do Gestor Z</th><th>Preço</th><th>Parecido</th></tr></thead><tbody>${r.itens.map((i, k) => i.sugestao ? `<tr><td><input type="checkbox" data-s="${k}" ${i.sugestao.auto ? "checked" : ""}></td><td>${esc(i.nome)}</td><td>${esc(i.sugestao.nome)}${i.sugestao.tamanho_igual === false ? ' <b style="color:var(--bad)">(tamanho diferente)</b>' : ""}</td><td><b>${br(i.sugestao.preco)}</b></td><td>${Math.round(i.sugestao.parecido * 100)}%${i.sugestao.auto ? " ✓" : ""}</td></tr>` : `<tr><td></td><td>${esc(i.nome)}</td><td colspan="3"><small>nenhum parecido no Gestor Z: informe o preço à mão</small></td></tr>`).join("")}</tbody></table></div></section>`;
         const conta = () => { const n = $("#cz-res").querySelectorAll("input[data-s]:checked").length; $("#cz-sug-n").textContent = n + " marcado(s)"; };
         conta(); $("#cz-res").onchange = conta;
       }catch(er){ $("#cz-res").innerHTML = `<div class="erro-msg">${esc(er.message)}</div>`; }
@@ -1205,6 +1881,7 @@ async function abrirIfood(){
   const qi = q + (ifd.novos ? "&so_novos=1" : "");     // só o iFood sabe filtrar "contados depois do último envio"
   const q99 = q + (ifd.zerarTudo ? "&zerar_tudo=1" : "");
   let n9 = null; try{ n9 = await api("/api/n99/previa?" + q99); }catch(e){ n9 = {erro:e.message}; }
+  let n9n = null; try{ n9n = await api("/api/n99/novo/previa?" + q); }catch(e){ n9n = {erro:e.message}; }
   const ok99 = n9 && !n9.erro;
   const catalogo99 = `<section><b>1. Catálogo da 99Food</b>
       <p>${ok99 ? `Catálogo lido em ${data(n9.catalogo_em)} · ${num(n9.itens_99)} itens, ${num(n9.ativos_com_estoque)} com estoque.` : "Ainda não li o catálogo da 99Food."} No portal da 99: <i>Cardápio da loja</i> &gt; <i>Editar itens em lote</i> &gt; link <b>“Baixar dados de todos os itens”</b>. Envie esse arquivo (<i>grocery_shop_item_download….xlsx</i>): é dele que o painel sabe quais itens já existem na 99 e o que está ativo.</p>
@@ -1214,6 +1891,19 @@ async function abrirIfood(){
       <p><label><input type="checkbox" id="if-zt" ${ifd.zerarTudo ? "checked" : ""}> <b>Zerar tudo que NÃO foi contado</b> (evita cancelamento: item sem contagem fica com estoque 0 na 99)</label></p>
       <p style="color:var(--muted);font-size:13px">É a mesma regra do iFood: ÷ 0,70 equivale a +42,86% sobre o preço do painel.</p></section>`;
   const faltas99 = aviso("sem_preco", "sem preço no painel.") + aviso("sem_contagem", "cadastrado mas sem contagem.") + aviso("sem_codigo", "sem código de barras válido.");
+  const brl99 = v => v == null ? "—" : "R$ " + Number(v).toFixed(2).replace(".", ",");
+  const novo99 = (n9n && !n9n.erro) ? `<section style="border:2px solid var(--pri,#8a5a2b)">
+      <b>📦 Montar o catálogo da 99 do zero</b>
+      <p>Use isto quando a loja da 99 está <b>vazia</b> (catálogo apagado). Gera a planilha de <b>“Adicionar itens em lote”</b> com tudo que você já contou, com o preço ÷ ${String(ifd.divisor).replace(".", ",")} e a categoria de cada produto.</p>
+      <p><b>${num(n9n.na_planilha == null ? n9n.total : n9n.na_planilha)}</b> produtos entram na planilha, de ${num(n9n.total)} contados · <b>${num(n9n.do_catalogo)}</b> com a categoria que já tinham na 99 · <b>${num(n9n.por_regra || 0)}</b> pela palavra-chave do nome · <b>${num(n9n.deduzidos)}</b> por parecença com outro produto · <b>${num(n9n.sem_categoria)}</b> sem categoria.</p>
+      <p style="font-size:13px;color:var(--muted)">Vão para a lista de conferir <b>${num(n9n.conferir)}</b> itens: os que o painel escolheu por parecença, que erram mais que os de palavra-chave. As categorias usadas são só as ${num(n9n.categorias.length)} que existem hoje na sua loja.</p>
+      ${n9n.sem_categoria ? `<p class="erro-msg" style="background:var(--warn-bg);color:var(--warn)">${num(n9n.sem_categoria)} produtos ficaram <b>sem categoria</b> e por isso <b>não entram na planilha</b> (categoria é obrigatória na 99). Eles estão na <b>lista para conferir</b>: escreva a categoria de cada um e me mande a lista de volta.</p>` : ""}
+      ${n9n.amostra.length ? `<div class="rolagem"><table class="mini"><thead><tr><th>Produto</th><th>Estoque</th><th>Preço</th><th>Categoria</th><th>De onde veio</th></tr></thead><tbody>${n9n.amostra.map(i => `<tr><td>${esc(i.nome)}</td><td>${i.qtd}</td><td>${brl99(i.preco)}</td><td>${esc(i.categoria) || '<b style="color:var(--bad)">—</b>'}</td><td><small>${esc(i.origem)}</small></td></tr>`).join("")}</tbody></table></div><small>Mostrando os 12 primeiros.</small>` : ""}
+      <p class="erro-msg" style="background:var(--warn-bg);color:var(--warn)"><b>Faça o teste primeiro:</b> baixe a planilha de teste (5 itens de categorias diferentes), suba no portal da 99 em <i>Adicionar itens em lote</i> e confira se entraram na categoria certa. Só depois baixe a completa.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn" href="/api/n99/novo.xlsx?${q}&teste=1">Catálogo novo: teste (5)</a>
+        <a class="btn pri" href="/api/n99/novo.xlsx?${q}">Catálogo novo: completa (${num(n9n.na_planilha == null ? n9n.total : n9n.na_planilha)})</a>
+        <a class="btn" href="/api/n99/novo-revisar.csv?${q}">Lista para conferir (${num(n9n.conferir)})</a></div></section>` : "";
   const resultado99 = !ok99 ? `<section><b>3. O que vai na planilha</b>
       <p>Do painel: <b>${num(p.total)}</b> produtos conferidos ou cadastrados, com preço e código de barras, prontos para a 99. Envie o catálogo da 99 no passo 1 para ver o que muda e liberar as planilhas de <b>Editar</b> e de <b>Novos</b>.</p>${faltas99}</section>` : `<section><b>3. O que vai na planilha</b>
       <p style="color:var(--muted);font-size:13px">Item conferido no painel usa o mesmo estoque e o mesmo preço do iFood. Item <b>fora de venda ou em ruptura no iFood e sem contagem no painel</b> fica com estoque 0 na 99 (a 99 não destrava sozinha).</p>
@@ -1226,7 +1916,7 @@ async function abrirIfood(){
         <a class="btn pri" href="/api/n99/editar.xlsx?${q99}">Editar: planilha completa (${num(n9.zerar + n9.atualizar)})</a>
         ${n9.novos ? `<a class="btn" href="/api/n99/adicionar.xlsx?${q}&teste=1">Novos: teste (5)</a><a class="btn" href="/api/n99/adicionar.xlsx?${q}">Novos: completa (${num(n9.novos)})</a>` : ""}
         <a class="btn" href="/api/n99/revisar.csv?${q}">Lista para conferir</a></div></section>`;
-  const sec99 = catalogo99 + regra99 + resultado99;
+  const sec99 = catalogo99 + regra99 + novo99 + resultado99;
   const secIf = `<section><b>1. Catálogo do iFood</b>
       <p>${p.catalogo_lido ? `Catálogo lido em ${data(p.catalogo_em)}.` : "Ainda não li o catálogo do iFood."} Envie a planilha exportada do portal do iFood (a que tem as colunas <i>ean_do_produto</i> e <i>em_venda</i>): é dela que o painel sabe quais itens estão em <b>ruptura</b> e quais já existem lá.</p>
       <input type="file" id="if-cat" accept=".xlsx"><div id="if-cat-msg" role="status"></div></section>
@@ -1247,8 +1937,8 @@ async function abrirIfood(){
       <p style="color:var(--muted);font-size:13px">A coluna <i>Canal</i> vai preenchida com o canal escolhido acima (iFood Shop). Depois de baixar, suba a planilha no portal do iFood (importação por planilha).</p></section>`;
   const tem99 = n9 && !n9.erro, temIf = p.catalogo_lido;
   c.innerHTML = `<div class="abas" id="if-abas">
-    <button data-a="ifood" class="${ifd.aba === "ifood" ? "on" : ""}">🍔 iFood ${temIf ? "✓" : "(falta o catálogo)"}</button>
-    <button data-a="99" class="${ifd.aba === "99" ? "on" : ""}">🛵 99Food ${tem99 ? "✓" : "(falta o catálogo)"}</button></div>` + (ifd.aba === "99" ? sec99 : secIf);
+    <button data-a="ifood" class="${ifd.aba === "ifood" ? "on" : ""}">iFood ${temIf ? "✓" : "(falta o catálogo)"}</button>
+    <button data-a="99" class="${ifd.aba === "99" ? "on" : ""}">99Food ${tem99 ? "✓" : "(falta o catálogo)"}</button></div>` + (ifd.aba === "99" ? sec99 : secIf);
   $("#if-abas").onclick = e => { const b = e.target.closest("button[data-a]"); if(b){ ifd.aba = b.dataset.a; abrirIfood(); } };
   if($("#n9-cat")) $("#n9-cat").onchange = async e => {
     const f2 = e.target.files[0]; if(!f2) return; $("#n9-msg").textContent = "Lendo o catálogo da 99Food…";
@@ -1329,7 +2019,7 @@ async function abrirN99(){
   $("#n9-lista").innerHTML = ""; $("#n9-prev").innerHTML = ""; $("#n9-cab").textContent = ""; $("#n9-ac").style.display = "none";
   try{
     const [e, l] = await Promise.all([api("/api/n99-api/estado"), api("/api/n99-api/listas")]);
-    const ok = x => x ? "✔" : "—";
+    const ok = x => x ? "✓" : "—";
     $("#n9-estado").innerHTML = `Aplicativo de teste: id ${ok(e.teste.id)} · segredo ${ok(e.teste.segredo)} · loja ${ok(e.teste.loja)} &nbsp;|&nbsp; Envio: <b>${e.envio_liberado ? "liberado" : "travado"}</b>`;
     $("#n9-rapidas").innerHTML = l.listas.map(x => `<button data-l="${x.chave}">${esc(x.nome)}</button>`).join("");
     $("#n9-rapidas").querySelectorAll("button").forEach(b => b.onclick = () => n9Lista(b.dataset.l));
@@ -1354,7 +2044,7 @@ $("#n9-ver").onclick = async () => {
   try{
     const r = await api("/api/n99-api/previa?ids=" + ids.join(","));
     $("#n9-prev").innerHTML = `<p><b>Seria enviado: ${r.enviaveis} produtos</b> (preço oficial ÷ ${r.preco_dividido_por})</p>` +
-      r.itens.map(i => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px"><b>${esc(i.nome)}</b><br>Código ${esc(i.item.app_item_id)} · preço ${i.item.price != null ? brl(i.item.price/100) + " (" + i.item.price + " centavos)" : "não muda"} · ${i.item.status == null ? "ativo não muda" : i.item.status == 1 ? "disponível" : "indisponível"} · estoque ${i.estoque ?? "—"}${i.avisos.map(a => `<br>⚠️ ${esc(a)}`).join("")}</div>`).join("") +
+      r.itens.map(i => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px"><b>${esc(i.nome)}</b><br>Código ${esc(i.item.app_item_id)} · preço ${i.item.price != null ? brl(i.item.price/100) + " (" + i.item.price + " centavos)" : "não muda"} · ${i.item.status == null ? "ativo não muda" : i.item.status == 1 ? "disponível" : "indisponível"} · estoque ${i.estoque ?? "—"}${i.avisos.map(a => `<br>${esc(a)}`).join("")}</div>`).join("") +
       `<p><button id="n9-json">Baixar o texto que seria enviado (JSON)</button> <button disabled title="A 99 ainda não liberou">Enviar (travado)</button></p>`;
     $("#n9-json").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({preco_e_ativo: r.corpo_preco_ativo, estoque: r.corpo_estoque}, null, 2)], {type:"application/json"})); a.download = "previa-99food.json"; a.click(); };
   }catch(err){ $("#n9-prev").textContent = err.message; }
@@ -1363,7 +2053,7 @@ $("#if-x").onclick = () => $("#difa").close();
 async function abrirIfoodApi(){
   $("#difa").showModal(); const c = $("#if-corpo");
   const e = await api("/api/ifood-api/estado");
-  const ok = (x) => x ? "✔" : "—";
+  const ok = (x) => x ? "✓" : "—";
   c.innerHTML = `<section><b>1. Conectar o painel à API do iFood</b> <small style="color:var(--muted)">(escolha de quais chaves você está salvando ou testando)</small>
     <p>As chaves ficam só neste computador (no <code>config.json</code>). Aqui o painel só <b>confere a conexão</b>: não envia nada ao iFood.</p>
     <label class="op"><input type="radio" name="if-amb" value="teste" ${e.ambiente !== "real" ? "checked" : ""}><span><b>Chaves da loja de teste</b> (usadas nos testes)<br><small>ID ${ok(e.teste.id)} · segredo ${ok(e.teste.segredo)}</small></span></label>
@@ -1379,7 +2069,8 @@ async function abrirIfoodApi(){
       <p>Cria ou atualiza o produto (sem apagar nada). Primeiro você vê o que seria enviado.</p>
       <label class="op"><input type="radio" name="if-dest" value="teste" checked><span><b>Loja de teste</b></span></label>
       <label class="op"><input type="radio" name="if-dest" value="real"><span><b style="color:var(--bad)">Loja REAL</b> (clientes de verdade veem)<br><small>O <b>primeiro envio é de 1 produto só</b>, para você conferir no iFood. Depois, até 100 por vez. A carga completa (reset) nunca é feita na loja real. Precisa do ID, segredo e loja reais acima (ID ${ok(e.real.id)} · segredo ${ok(e.real.segredo)} · loja ${ok(e.real.loja)}).</small></span></label>
-      <label class="op"><input type="radio" name="if-modo" value="atualizar" checked><span><b>Atualizar produto</b> (preço, estoque e ativo)<br><small>Para produto que <b>já está no iFood</b>. Manda o preço (Gestor Z ÷ 0,70) e, se o produto foi contado, o estoque e o ativo juntos: estoque maior que zero = ativo; zero = inativo. <b>Sem contagem, muda só o preço.</b> Vai por <b>PATCH</b> (altera só o que é enviado): não mexe em categoria, foto nem descrição. Use o botão "💲 Atualizar preço e estoque do iFood".</small></span></label>
+      <label class="op"><input type="radio" name="if-modo" value="atualizar" checked><span><b>Atualizar produto</b> (preço, estoque e ativo)<br><small>Para produto que <b>já está no iFood</b>. Manda o preço (Gestor Z ÷ 0,70) e, se o produto foi contado, o estoque e o ativo juntos: estoque maior que zero = ativo; zero = inativo. <b>Sem contagem, muda só o preço.</b> Vai por <b>PATCH</b> (altera só o que é enviado): não mexe em categoria, foto nem descrição. Use o botão "Atualizar preço e estoque do iFood".</small></span></label>
+      <label class="op"><input type="radio" name="if-modo" value="preco"><span><b>Só atualizar o preço</b><br><small>Não mexe em estoque nem em ativo/inativo.</small></span></label>
       <label class="op"><input type="radio" name="if-modo" value="desativar"><span><b>Zerar e desativar</b> (tirar do ar)<br><small>Manda estoque 0 e produto inativo, por <b>PATCH</b> quando o produto já está no iFood: não mexe em foto, descrição nem categoria. Serve para produto <b>não contado</b> ou contado com estoque zero. Produto contado com estoque maior que zero é bloqueado. Use a lista "NÃO contados e no iFood".</small></span></label>
       <label class="op"><input type="radio" name="if-modo" value="post"><span><b>Enviar o produto completo</b> (cadastrar produto novo)<br><small>Só para produto que <b>ainda não está no iFood</b>: manda nome, preço, estoque, categoria e a foto do site. É um <b>POST</b>: em produto que já existe lá, o que não for enviado pode voltar ao padrão (foto e descrição). Para produto que já está no iFood use "Atualizar produto".</small></span></label>
       <label class="op"><input type="radio" name="if-modo" value="reset"><span><b>Carga completa</b> (só na loja de teste) <b style="color:var(--warn,#b54708)">cuidado</b><br><small>Substitui o catálogo inteiro da loja de TESTE pelos produtos marcados. Nunca na loja real.</small></span></label>
@@ -1421,7 +2112,7 @@ async function abrirIfoodApi(){
       ${L.itens.some(i => !i.pronto && (i.avisos || []).some(a => a.startsWith("sem preço"))) ? '<div style="margin:6px 0"><b style="color:var(--bad)">Há produtos sem preço nesta lista.</b> <button type="button" id="if-sem-preco" class="pri">Preencher os preços pelo Gestor Z</button></div>' : ""}
       <div style="margin-top:4px;font-size:13px"><label><input type="checkbox" id="if-ver-env" ${verEnviados ? "checked" : ""}> Mostrar também os que já enviei à loja real</label>${L.escondidos ? " <span style='color:var(--muted)'>(" + L.escondidos + " já enviados estão escondidos)</span>" : ""}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" id="if-todos">Marcar os próximos prontos (até o limite)</button><button type="button" id="if-nenhum">Desmarcar</button><button type="button" id="if-csv">Baixar esta lista (CSV)</button><span id="if-cont" style="align-self:center;color:var(--muted)"></span></div></div>`;
-    $("#if-lista").innerHTML = L.itens.map(i => `<label class="pv" style="display:flex;gap:8px;align-items:flex-start;${i.pronto ? "" : "opacity:.75"}"><input type="checkbox" data-i="${i.id}" ${marcados.has(i.id) ? "checked" : ""} ${i.pronto ? "" : "disabled"}><span>${esc(i.nome)}<br><small>${esc(i.ean || "sem código")} · painel ${brl2(i.preco)} → iFood ${brl2(i.preco_ifood)}${i.ifood_atual != null ? " (hoje no iFood " + brl2(i.ifood_atual) + ")" : ""} · contado ${i.estoque ?? "—"}${i.estimado != null && Math.round(i.estimado) !== i.estoque ? " (estimado " + Math.round(i.estimado) + ")" : ""}${i.conferido_em ? " em " + esc(data(i.conferido_em)) : ""}<br>Site ${i.site ? "✔" : "—"} · iFood ${i.ifood ? "✔" : "—"} · 99Food ${i.n99 ? "✔" : "—"}${(i.motivos || []).length ? '<br><b style="color:var(--bad)">' + i.motivos.map(esc).join(" · ") + "</b>" : ""}${i.avisos.length ? '<br><span style="color:var(--warn)">' + i.avisos.map(esc).join("; ") + "</span>" : ""}</small></span></label>`).join("");
+    $("#if-lista").innerHTML = L.itens.map(i => `<label class="pv" style="display:flex;gap:8px;align-items:flex-start;${i.pronto ? "" : "opacity:.75"}"><input type="checkbox" data-i="${i.id}" ${marcados.has(i.id) ? "checked" : ""} ${i.pronto ? "" : "disabled"}><span>${esc(i.nome)}<br><small>${esc(i.ean || "sem código")} · painel ${brl2(i.preco)} → iFood ${brl2(i.preco_ifood)}${i.ifood_atual != null ? " (hoje no iFood " + brl2(i.ifood_atual) + ")" : ""} · contado ${i.estoque ?? "—"}${i.estimado != null && Math.round(i.estimado) !== i.estoque ? " (estimado " + Math.round(i.estimado) + ")" : ""}${i.conferido_em ? " em " + esc(data(i.conferido_em)) : ""}<br>Site ${i.site ? "✓" : "—"} · iFood ${i.ifood ? "✓" : "—"} · 99Food ${i.n99 ? "✓" : "—"}${(i.motivos || []).length ? '<br><b style="color:var(--bad)">' + i.motivos.map(esc).join(" · ") + "</b>" : ""}${i.avisos.length ? '<br><span style="color:var(--warn)">' + i.avisos.map(esc).join("; ") + "</span>" : ""}</small></span></label>`).join("");
     contaMarcados();
   };
   const carregarLista = async chave => {
@@ -1437,17 +2128,17 @@ async function abrirIfoodApi(){
     const usados = ["contados_fora_venda", "preco_ifood", "contados_hoje", "nao_contados", "zerados"];
     $("#if-rapidas").innerHTML =
       grupo("1. Colocar no ar o que foi contado", [bt("contados_fora_venda", "▶ Colocar à venda no iFood o que já contei", true), bt("contados_hoje", "Contados hoje")]) +
-      grupo("2. Manter o que já está no ar", [bt("preco_ifood", "💲 Atualizar preço e estoque do iFood", true)]) +
+      grupo("2. Manter o que já está no ar", [bt("so_preco", "Atualizar SÓ o preço", true), bt("preco_ifood", "Atualizar preço e estoque do iFood", true)]) +
       grupo("3. Tirar do ar", [bt("nao_contados", "Tirar do iFood o que ainda não contei"), bt("zerados", "Estoque zero: desativar")]) +
       `<details style="margin-top:12px"><summary style="cursor:pointer"><b>Mais opções</b></summary><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">` +
       rap.listas.filter(l => !usados.includes(l.chave)).map(l => bt(l.chave)).join("") +
-      `<button type="button" id="if-comparar">📊 Comparar Site × iFood × 99</button></div></details>`;
+      `<button type="button" id="if-comparar">Comparar Site × iFood × 99</button></div></details>`;
     $("#if-comparar").onclick = async () => {
       const c2 = await api("/api/ifood-api/comparar");
-      const sn = x => x ? "✔" : "—";
+      const sn = x => x ? "✓" : "—";
       $("#if-comp").innerHTML = `<div class="rolagem"><table class="mini"><thead><tr><th>Site</th><th>iFood</th><th>99Food</th><th>Produtos</th><th></th></tr></thead><tbody>` +
         c2.combinacoes.sort((a, b) => b.n - a.n).map(r => `<tr><td>${sn(r.site)}</td><td>${sn(r.ifood)}</td><td>${sn(r.n99)}</td><td>${num(r.n)}</td><td><button type="button" data-l="combo:${r.site ? 1 : 0}${r.ifood ? 1 : 0}${r.n99 ? 1 : 0}">Ver</button></td></tr>`).join("") +
-        `</tbody></table></div><small style="color:var(--muted)">"iFood ✔" inclui o que você já enviou pela API. Quem entrou direto pelo portal do iFood só aparece se você importou o catálogo.</small>`;
+        `</tbody></table></div><small style="color:var(--muted)">"iFood ✓" inclui o que você já enviou pela API. Quem entrou direto pelo portal do iFood só aparece se você importou o catálogo.</small>`;
     };
   }catch(err){ $("#if-rapidas").innerHTML = ""; }
   $("#difa").onclick = e => {
@@ -1491,7 +2182,7 @@ async function abrirIfoodApi(){
           <label style="flex:1;min-width:130px">Departamento no iFood<input class="if-dep" value="${esc(r.departamento)}" style="width:100%"></label>
           <label style="flex:1;min-width:130px">Categoria no iFood<input class="if-cat2" value="${esc(r.categoria)}" placeholder="ex.: Aromatizantes de ambiente" style="width:100%"></label>
           <button type="button" class="if-salvar-cat">Salvar categoria</button></div>
-        ${i.avisos.length ? '<div style="color:var(--warn);font-size:13px;margin-top:4px">⚠ ' + i.avisos.map(esc).join("; ") + "</div>" : ""}
+        ${i.avisos.length ? '<div style="color:var(--warn);font-size:13px;margin-top:4px">' + i.avisos.map(esc).join("; ") + "</div>" : ""}
         <details style="margin-top:6px"><summary>Ver o texto técnico enviado</summary><pre style="white-space:pre-wrap;font-size:12px;max-height:30vh;overflow:auto">${esc(p.endereco + "\n" + JSON.stringify(i.corpo, null, 2))}</pre></details></div>`; }).join("");
     pv.querySelectorAll("[data-pid]").forEach(async card => {
       const box = card.querySelector(".if-sug"); if(!box) return;
@@ -1623,12 +2314,12 @@ async function desfazerCadastrar(arquivo){
 function acompanharCadastrar(verbo){
   const iv = setInterval(async () => {
     const s = await api("/api/tarefa");
-    if(s.rodando){ $("#c-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}</div>`; return; }
-    clearInterval(iv);
-    if(s.erro){ $("#c-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {};
+    if(s.rodando){ $("#c-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
+    clearInterval(iv); const aberto = $("#dcad").open;
+    if(s.erro){ avisar("Não deu certo (cadastro): " + s.erro, true); $("#c-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
+    const r = s.resultado || {}; avisar("Pronto (cadastro): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
     ca.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} produto${r.gravados === 1 ? "" : "s"} ${verbo}${r.gravados === 1 ? "" : "s"}${r.pulados ? " · " + num(r.pulados) + " pulado(s)" : ""}.${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Atenção: " + esc(r.falharam.join("; ")) : ""}</div>`;
-    abrirCadastrar();
+    if(aberto){ abrirCadastrar(); } else { carregarResumo(); carregar(); }
   }, 1500);
 }
 
@@ -1643,16 +2334,15 @@ async function abrirPublicar(dia){
   if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Falta conectar a Nuvemshop: preencha <code>nuvemshop_token</code> e <code>nuvemshop_loja</code> no arquivo <code>config.json</code> e reabra o painel.</p></section>`; return; }
   let p, bk;
   try{
-    p = await api("/api/nuvemshop/publicar/previa?dia=" + encodeURIComponent(dia || pu.dia || ""));
-    if(!p.dia && p.dias.length){ p = await api("/api/nuvemshop/publicar/previa?dia=" + p.dias[0].dia); }
+    p = await api("/api/nuvemshop/publicar/previa?dia=" + encodeURIComponent(dia || pu.dia || "todos"));
     bk = await api("/api/nuvemshop/publicar/backups");
   }catch(e){ c.innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; return; }
   pu.dia = p.dia; const it = p.itens, lim = p.limite;
   pu.sel = new Set(it.slice(0, lim).map(i => i.pid));
   const rv = p.revisar, lista = (t, a) => a.length ? `<br><small>${a.map(esc).join(" · ")}${a.length >= 8 ? " · …" : ""}</small>` : "";
   c.innerHTML = `<section><b>Prévia: nada foi publicado ainda</b>
-    <p>Um produto oculto só aparece para o cliente depois de publicado. Escolha o dia em que foi contado:</p>
-    <select id="p-dia">${p.dias.length ? p.dias.map(d => `<option value="${d.dia}" ${d.dia === p.dia ? "selected" : ""}>Contados em ${dm(d.dia)} · ${d.n} oculto${d.n === 1 ? "" : "s"} no site</option>`).join("") : "<option>Nenhum produto oculto e contado</option>"}</select>
+    <p>Um produto oculto só aparece para o cliente depois de publicado. Veja todas as contagens juntas ou escolha só o dia em que foi contado:</p>
+    <select id="p-dia"><option value="todos" ${p.dia === "todos" ? "selected" : ""}>Todas as contagens juntas · ${p.total_ocultos} oculto${p.total_ocultos === 1 ? "" : "s"} no site</option>${p.dias.length ? p.dias.map(d => `<option value="${d.dia}" ${d.dia === p.dia ? "selected" : ""}>Contados em ${dm(d.dia)} · ${d.n} oculto${d.n === 1 ? "" : "s"} no site</option>`).join("") : ""}</select>
     ${p.dia ? `<p><b>${num(p.para_publicar)}</b> podem ser publicados (têm estoque contado e foto no site).</p>
     ${p.sem_preco ? `<p class="erro-msg" style="background:var(--warn-bg);color:var(--warn)">${num(p.sem_preco)} ficam de fora: sem preço. Ajuste o preço antes de publicar.${lista("", rv.sem_preco)}</p>` : ""}
     ${p.sem_estoque ? `<p class="erro-msg" style="background:var(--warn-bg);color:var(--warn)">${num(p.sem_estoque)} ficam de fora: contagem zero.${lista("", rv.sem_estoque)}</p>` : ""}
@@ -1699,32 +2389,29 @@ async function desfazerPublicar(arquivo){
 function acompanharPublicar(verbo){
   const iv = setInterval(async () => {
     const s = await api("/api/tarefa");
-    if(s.rodando){ $("#p-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}</div>`; return; }
-    clearInterval(iv);
-    if(s.erro){ $("#p-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {};
+    if(s.rodando){ $("#p-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
+    clearInterval(iv); const aberto = $("#dpub").open;
+    if(s.erro){ avisar("Não deu certo (publicação): " + s.erro, true); $("#p-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
+    const r = s.resultado || {}; avisar("Pronto (publicação): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
     pu.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} produto${r.gravados === 1 ? "" : "s"} ${verbo}${r.gravados === 1 ? "" : "s"}${r.pulados ? " · " + num(r.pulados) + " pulado(s) (mudaram desde a prévia)" : ""}.${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Não deu certo: " + esc(r.falharam.join("; ")) : ""}</div>`;
-    abrirPublicar(pu.dia);
+    if(aberto){ abrirPublicar(pu.dia); } else { carregarResumo(); carregar(); }
   }, 1500);
 }
 
 
 /* ------------------------------------------------ Nuvemshop: hub + ocultar */
-$("#b-dados2").onclick = () => $("#ddados").showModal();
-$("#dd-x").onclick = () => $("#ddados").close();
-$("#ddados").addEventListener("click", e => { if(e.target.closest("#dd-corpo button")) $("#ddados").close(); });
 $("#b-nuv2").onclick = () => $("#dnuv").showModal();
 $("#nv-x").onclick = () => $("#dnuv").close();
 $("#dnuv").addEventListener("click", e => { if(e.target.closest("#nv-corpo button")) $("#dnuv").close(); });
 $("#b-imp3").onclick = () => abrirImportar();
 const oc = {sel:new Set(), ultimo:""};
 $("#b-ocu2").onclick = () => abrirOcultar();
-$("#o-x").onclick = () => { $("#docu").close(); carregarResumo(); carregar(); };
+$("#ocu-x").onclick = () => { $("#docu").close(); carregarResumo(); carregar(); };
 async function abrirOcultar(){
-  try{ await abrirOcultar2(); }catch(e){ $("#o-corpo").innerHTML = `<div class="erro-msg">Erro: ${String(e && e.message || e)}</div>`; }
+  try{ await abrirOcultar2(); }catch(e){ $("#ocu-corpo").innerHTML = `<div class="erro-msg">Erro: ${String(e && e.message || e)}</div>`; }
 }
 async function abrirOcultar2(){
-  $("#docu").showModal(); const c = $("#o-corpo");
+  $("#docu").showModal(); const c = $("#ocu-corpo");
   const r = await api("/api/resumo");
   if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Falta conectar a Nuvemshop: preencha <code>nuvemshop_token</code> e <code>nuvemshop_loja</code> no arquivo <code>config.json</code> e reabra o painel.</p></section>`; return; }
   let p, bk;
@@ -1737,10 +2424,10 @@ async function abrirOcultar2(){
     <p><b>${num(p.mantidos)}</b> publicados já foram contados e <b>continuam no site</b>.</p>
     ${it.length ? `<p>Máximo ${lim} por vez. Depois de ocultar, é só abrir de novo e ocultar o próximo lote. <b>Para começar, desmarque tudo e deixe só 2 ou 3.</b></p>
     <div class="sel-barra"><button id="o-todos">Marcar todos (até ${lim})</button><button id="o-nenhum">Desmarcar todos</button><span id="o-cont"></span></div>
-    <input type="search" class="busca-lista" data-lista="#o-lista" placeholder="Buscar produto nesta lista" aria-label="Buscar nesta lista">
-    <div class="lista-prev" id="o-lista">${it.map(i => `<label class="pv"><input type="checkbox" data-p="${i.prod_site}" ${oc.sel.has(i.prod_site) ? "checked" : ""}><span><b>${esc(i.nome)}</b><br><small>${esc(i.sku || "")}</small></span></label>`).join("")}</div>
+    <input type="search" class="busca-lista" data-lista="#ocu-lista" placeholder="Buscar produto nesta lista" aria-label="Buscar nesta lista">
+    <div class="lista-prev" id="ocu-lista">${it.map(i => `<label class="pv"><input type="checkbox" data-p="${i.prod_site}" ${oc.sel.has(i.prod_site) ? "checked" : ""}><span><b>${esc(i.nome)}</b><br><small>${esc(i.sku || "")}</small></span></label>`).join("")}</div>
     <p>Para confirmar, digite <b>OCULTAR</b>:</p><input id="o-conf" autocomplete="off" placeholder="OCULTAR">
-    <button class="pri" id="o-go"></button>` : "<p>Nada para ocultar. 👍</p>"}</section>
+    <button class="pri" id="o-go"></button>` : "<p>Nada para ocultar.</p>"}</section>
     <div id="o-andamento" role="status"></div>
     <section><b>Desfazer</b>${bk.itens.length ? bk.itens.slice(0, 5).map(b => `<div class="bk"><span>${data(b.quando)} · ${b.itens} produtos</span><button data-obk="${esc(b.arquivo)}">Mostrar de novo no site</button></div>`).join("") : "<p>Nenhuma ocultação para desfazer.</p>"}</section>`;
   if(oc.ultimo) $("#o-andamento").innerHTML = oc.ultimo;
@@ -1751,11 +2438,11 @@ async function abrirOcultar2(){
     $("#o-cont").textContent = `${n} marcado${n === 1 ? "" : "s"}`;
     g.textContent = `Ocultar ${n} produto${n === 1 ? "" : "s"} do site`;
     g.disabled = n === 0 || n > lim || $("#o-conf").value.trim().toUpperCase() !== "OCULTAR";
-    c.querySelectorAll("#o-lista input").forEach(x => x.checked = oc.sel.has(+x.dataset.p));
+    c.querySelectorAll("#ocu-lista input").forEach(x => x.checked = oc.sel.has(+x.dataset.p));
   };
-  $("#o-lista").addEventListener("change", e => { const x = e.target.closest("input[data-p]"); if(!x) return; x.checked ? oc.sel.add(+x.dataset.p) : oc.sel.delete(+x.dataset.p); atualizar(); });
+  $("#ocu-lista").addEventListener("change", e => { const x = e.target.closest("input[data-p]"); if(!x) return; x.checked ? oc.sel.add(+x.dataset.p) : oc.sel.delete(+x.dataset.p); atualizar(); });
   $("#o-conf").oninput = atualizar;
-  $("#o-todos").onclick = () => { oc.sel = new Set(visiveis("#o-lista").slice(0, lim)); atualizar(); };
+  $("#o-todos").onclick = () => { oc.sel = new Set(visiveis("#ocu-lista").slice(0, lim)); atualizar(); };
   $("#o-nenhum").onclick = () => { oc.sel.clear(); atualizar(); };
   $("#o-go").onclick = async () => {
     const n = oc.sel.size;
@@ -1779,12 +2466,153 @@ async function desfazerOcultar(arquivo){
 function acompanharOcultar(verbo){
   const iv = setInterval(async () => {
     const s = await api("/api/tarefa");
-    if(s.rodando){ $("#o-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}</div>`; return; }
-    clearInterval(iv);
-    if(s.erro){ $("#o-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {};
+    if(s.rodando){ $("#o-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
+    clearInterval(iv); const aberto = $("#docu").open;
+    if(s.erro){ avisar("Não deu certo (ocultação): " + s.erro, true); $("#o-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
+    const r = s.resultado || {}; avisar("Pronto (ocultação): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
     oc.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} produto(s) ${verbo}(s).${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Não deu certo: " + esc(r.falharam.join(" | ")) : ""}</div>`;
-    abrirOcultar();
+    if(aberto){ abrirOcultar(); } else { carregarResumo(); carregar(); }
+  }, 1500);
+}
+
+
+/* ------------------------------------------------ avisos rápidos (3 s) e fila de ações */
+function avisar(texto, ruim){
+  const t = document.createElement("div"); t.className = "toast" + (ruim ? " ruim" : ""); t.textContent = texto;
+  $("#toasts").appendChild(t); setTimeout(() => t.remove(), ruim ? 7000 : 3000);
+}
+let filaUltimo = 0, filaIv = null;
+async function vigiarFila(){
+  if(filaIv) return;
+  filaIv = setInterval(async () => {
+    try{
+      const f = await api("/api/fila?desde=" + filaUltimo);
+      f.resultados.forEach(r => { avisar(r.texto, !r.ok); filaUltimo = Math.max(filaUltimo, r.id); });
+      const ind = $("#fila-ind");
+      if(f.pendentes || f.atual){ ind.style.display = "block"; ind.textContent = `Fila: ${f.atual ? "trabalhando em " + f.atual.slice(0, 28) : ""}${f.pendentes ? " · " + f.pendentes + " esperando" : ""}`; }
+      else { ind.style.display = "none"; }
+      if(f.resultados.length){ try{ carregarResumo(); carregar(); }catch(e){} }
+      if(!f.pendentes && !f.atual && !f.resultados.length){ clearInterval(filaIv); filaIv = null; }
+    }catch(e){}
+  }, 2000);
+}
+(async () => { try{ const f = await api("/api/fila?desde=0"); filaUltimo = f.ultimo; if(f.pendentes || f.atual) vigiarFila(); }catch(e){} })();
+
+/* ------------------------------------------------ um produto: ativar / ocultar / cadastrar na Nuvemshop */
+$("#it-x").onclick = () => { $("#ditem").close(); try{ carregarResumo(); carregar(); }catch(e){} };
+async function abrirItemSite(pid, msg){
+  const c = $("#it-corpo"); $("#ditem").showModal(); c.innerHTML = "<p>Lendo…</p>";
+  try{
+    const r = await api("/api/resumo");
+    if(!r.nuvemshop_configurada){ c.innerHTML = `<p>Conecte a Nuvemshop primeiro (config.json).</p>`; return; }
+    const v = await api("/api/nuvemshop/item/previa?pid=" + pid);
+    const estado = {publicado:"Publicado no site (clientes veem)", oculto:"Oculto no site", nao_esta:"Não está no site", varias:"No site, com várias variações"}[v.estado] || v.estado;
+    const rot = {ativar:"Ativar no site (publicar)", ocultar:"Ocultar do site", cadastrar:"Cadastrar no site (fica oculto)"}[v.acao];
+    const foto = v.estado === "nao_esta" || v.estado === "oculto" || v.estado === "publicado";
+    c.innerHTML = `<section><b>${esc(v.nome)}</b><br><small>${esc(v.sku)}</small>
+      <p>Situação: <b>${estado}</b></p>
+      <p>Preço: <b>${v.preco ? "R$ " + Number(v.preco).toFixed(2).replace(".", ",") : "—"}</b> · Estoque de hoje: <b>${v.estoque_hoje === null ? "não contado" : v.estoque_hoje}</b> · Foto no site: <b>${v.foto ? "sim" : "não"}</b> · Foto no painel: <b>${v.foto_painel ? "sim" : "não"}</b></p>
+      ${v.aviso ? `<p>${esc(v.aviso)}</p>` : ""}
+      ${v.bloqueios.length ? `<div class="erro-msg">${v.bloqueios.map(esc).join("<br>")}</div>` : ""}
+      ${foto && !v.foto ? `<p><b>Foto</b><br><input type="file" id="it-arq" accept="image/*"> <small>(escolha da galeria ou tire na hora)</small></p>` : ""}
+      ${v.pode_foto ? `<p><button id="it-foto">Enviar a foto do painel para o site</button></p>` : ""}
+      ${v.pode_preco ? `<p><b>Preço no site (R$)</b><br><input id="it-preco" inputmode="decimal" value="${v.preco_sugerido ? String(v.preco_sugerido).replace(".", ",") : ""}" style="width:110px"> <button id="it-gpreco">Gravar preço no site</button></p>` : ""}
+      ${v.acao2 ? `<p><button class="pri" id="it-go2">Cadastrar + subir foto + ativar (um comando só)</button></p>` : ""}
+      ${v.acao ? `<p>Vai ser feito só com <b>este produto</b>. Fica backup e dá para desfazer.</p><button class="pri" id="it-go">${rot}</button>` : ""}
+      <div id="it-and" role="status">${msg || ""}</div></section>`;
+    const rodar = async (acao, valor, texto) => {
+      if(!confirm(`${texto}: ${v.nome}. Confirmar?`)) return;
+      try{
+        const r = await api("/api/nuvemshop/item/aplicar", {method:"POST", body:JSON.stringify({pid, acao, valor, confirma:true, quem:quemContando()})});
+        $("#ditem").close();
+        avisar(`Na fila (${r.na_fila}): ${v.nome.slice(0, 40)}. Pode continuar trabalhando.`);
+        vigiarFila();
+      }catch(e){ $("#it-and").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
+    };
+    if($("#it-arq")) $("#it-arq").onchange = async e => {
+      const f = e.target.files[0]; if(!f) return;
+      $("#it-and").innerHTML = `<div class="ok-msg">Guardando a foto no painel…</div>`;
+      try{ await enviarFoto(pid, f); abrirItemSite(pid, `<div class="ok-msg">Foto guardada no painel. ${v.estado === "nao_esta" ? "Ela sobe junto quando você cadastrar." : "Agora clique em “Enviar a foto do painel para o site”."}</div>`); }
+      catch(err){ $("#it-and").innerHTML = `<div class="erro-msg">${esc(err.message)}</div>`; }
+    };
+    if($("#it-foto")) $("#it-foto").onclick = () => rodar("foto", null, "Enviar a foto para o site");
+    if($("#it-gpreco")) $("#it-gpreco").onclick = () => rodar("preco", $("#it-preco").value, "Gravar o preço R$ " + $("#it-preco").value + " no site");
+    if($("#it-go2")) $("#it-go2").onclick = () => rodar("cadastrar_ativar", null, "Cadastrar, subir a foto e ATIVAR no site (clientes passam a ver)");
+    if($("#it-go")) $("#it-go").onclick = () => rodar(v.acao, null, rot);
+  }catch(e){ c.innerHTML = `<div class="erro-msg">${esc(String(e.message || e))}</div>`; }
+}
+
+/* ------------------------------------------------ preço (e estoque) no site */
+const pr = {sel:new Set(), ultimo:"", modo:"preco"};
+$("#b-prc2").onclick = () => abrirPrecos();
+$("#prc-x").onclick = () => { $("#dprc").close(); carregarResumo(); carregar(); };
+async function abrirPrecos(){
+  try{ await abrirPrecos2(); }catch(e){ $("#prc-corpo").innerHTML = `<div class="erro-msg">Erro: ${esc(String(e && e.message || e))}</div>`; }
+}
+async function abrirPrecos2(){
+  $("#dprc").showModal(); const c = $("#prc-corpo"); c.innerHTML = "<p>Calculando…</p>";
+  const r = await api("/api/resumo");
+  if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b><p>Preencha <code>nuvemshop_token</code> e <code>nuvemshop_loja</code> no <code>config.json</code> e reabra o painel.</p></section>`; return; }
+  const p = await api("/api/nuvemshop/precos/previa?modo=" + pr.modo), bk = await api("/api/nuvemshop/precos/backups");
+  const it = p.itens, lim = p.limite, so = pr.modo === "preco";
+  pr.sel = new Set(it.slice(0, lim).map(i => i.var_site));
+  const fmt = v => v === null || v === undefined ? "—" : "R$ " + Number(v).toFixed(2).replace(".", ",");
+  c.innerHTML = `<section><b>1. Escolha o modo</b>
+    <label class="pv"><input type="radio" name="prm" value="preco" ${so ? "checked" : ""}><span><b>Só atualizar o preço</b><br><small>Muda só o preço do site para o do Gestor Z. Não mexe no estoque.</small></span></label>
+    <label class="pv"><input type="radio" name="prm" value="preco_estoque" ${so ? "" : "checked"}><span><b>Atualizar produto (preço + estoque)</b><br><small>Preço do Gestor Z e, nos produtos contados à mão, o estoque de hoje (contagem + notas − vendas).</small></span></label></section>
+  <section><b>2. Prévia: nada foi gravado ainda</b>
+    <p><b>${num(p.mudancas)}</b> produtos mudariam. <b>${num(p.ja_certos)}</b> já estão certos.${p.sem_preco_gz ? ` ${num(p.sem_preco_gz)} sem preço no Gestor Z (ignorados).` : ""}${p.varias_variacoes ? ` ${num(p.varias_variacoes)} com várias variações (ignorados, faça à mão).` : ""}</p>
+    ${it.length ? `<p>Máximo ${lim} por vez. <b>Para começar, desmarque tudo e deixe só 2 ou 3.</b></p>
+    <div class="sel-barra"><button id="pr-todos">Marcar todos (até ${lim})</button><button id="pr-nenhum">Desmarcar todos</button><span id="pr-cont"></span></div>
+    <input type="search" class="busca-lista" data-lista="#prc-lista" placeholder="Buscar produto nesta lista" aria-label="Buscar nesta lista">
+    <div class="lista-prev" id="prc-lista">${it.map(i => `<label class="pv"><input type="checkbox" data-p="${i.var_site}" ${pr.sel.has(i.var_site) ? "checked" : ""}><span><b>${esc(i.nome)}</b><br><small>${esc(i.sku || "")}${i.publicado ? "" : " · oculto"}</small><br>${i.preco_para !== null ? `Preço: ${fmt(i.preco_de)} → <b>${fmt(i.preco_para)}</b>` : ""}${i.est_para !== null ? `${i.preco_para !== null ? " · " : ""}Estoque: ${esc(String(i.est_de))} → <b>${i.est_para}</b>` : ""}</span></label>`).join("")}</div>
+    <p>Para confirmar, digite <b>PRECO</b>:</p><input id="pr-conf" autocomplete="off" placeholder="PRECO">
+    <button class="pri" id="pr-go"></button>` : "<p>Nada para atualizar. 👍</p>"}</section>
+  <div id="pr-andamento" role="status"></div>
+  <section><b>Desfazer</b>${bk.itens.length ? bk.itens.slice(0, 5).map(b => `<div class="bk"><span>${data(b.quando)} · ${b.itens} produtos</span><button data-pbk="${esc(b.arquivo)}">Voltar ao que era antes</button></div>`).join("") : "<p>Nada para desfazer.</p>"}</section>`;
+  if(pr.ultimo) $("#pr-andamento").innerHTML = pr.ultimo;
+  c.querySelectorAll("[data-pbk]").forEach(b => b.onclick = () => desfazerPrecos(b.dataset.pbk));
+  c.querySelectorAll("input[name=prm]").forEach(x => x.onchange = () => { pr.modo = x.value; pr.ultimo = ""; abrirPrecos(); });
+  if(!it.length) return;
+  const atualizar = () => {
+    const n = pr.sel.size, g = $("#pr-go");
+    $("#pr-cont").textContent = `${n} marcado${n === 1 ? "" : "s"}`;
+    g.textContent = `Gravar ${n} produto${n === 1 ? "" : "s"} no site`;
+    g.disabled = n === 0 || n > lim || $("#pr-conf").value.trim().toUpperCase() !== "PRECO";
+    c.querySelectorAll("#prc-lista input").forEach(x => x.checked = pr.sel.has(+x.dataset.p));
+  };
+  $("#prc-lista").addEventListener("change", e => { const x = e.target.closest("input[data-p]"); if(!x) return; x.checked ? pr.sel.add(+x.dataset.p) : pr.sel.delete(+x.dataset.p); atualizar(); });
+  $("#pr-conf").oninput = atualizar;
+  $("#pr-todos").onclick = () => { pr.sel = new Set(visiveis("#prc-lista").slice(0, lim)); atualizar(); };
+  $("#pr-nenhum").onclick = () => { pr.sel.clear(); atualizar(); };
+  $("#pr-go").onclick = async () => {
+    const n = pr.sel.size;
+    if(!confirm(`Vou gravar ${n} produto${n === 1 ? "" : "s"} no site com os valores da lista. Fica um backup e dá para desfazer. Confirmar?`)) return;
+    pr.ultimo = ""; $("#pr-go").disabled = true;
+    try{
+      await api("/api/nuvemshop/precos/aplicar", {method:"POST", body:JSON.stringify({modo:pr.modo, ids:[...pr.sel], confirma:$("#pr-conf").value, quem:quemContando()})});
+      acompanharPrecos("gravado");
+    }catch(e){ $("#pr-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
+  };
+  atualizar();
+}
+async function desfazerPrecos(arquivo){
+  if(!confirm("Vou voltar o preço/estoque desse lote ao que era antes (só onde o site ainda tem o valor que gravei). Confirmar?")) return;
+  pr.ultimo = "";
+  try{
+    await api("/api/nuvemshop/precos/desfazer", {method:"POST", body:JSON.stringify({arquivo, quem:quemContando()})});
+    acompanharPrecos("restaurado");
+  }catch(e){ $("#pr-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
+}
+function acompanharPrecos(verbo){
+  const iv = setInterval(async () => {
+    const s = await api("/api/tarefa");
+    if(s.rodando){ $("#pr-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
+    clearInterval(iv); const aberto = $("#dprc").open;
+    if(s.erro){ avisar("Não deu certo (preço e estoque): " + s.erro, true); $("#pr-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
+    const r = s.resultado || {}, ruim = (r.falharam && r.falharam.length) || r.pulados; avisar("Pronto (preço e estoque): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
+    pr.ultimo = `<div class="${ruim ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} produto(s) ${verbo}(s).${r.pulados ? "<br>Pulados (já mudaram): " + num(r.pulados) : ""}${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Não deu certo: " + esc(r.falharam.join(" | ")) : ""}</div>`;
+    if(aberto){ abrirPrecos(); } else { carregarResumo(); carregar(); }
   }, 1500);
 }
 
@@ -1849,12 +2677,12 @@ async function desfazerFotosSubst(arquivo){
 function acompanharFotosSubst(verbo){
   const iv = setInterval(async () => {
     const s = await api("/api/tarefa");
-    if(s.rodando){ $("#fs-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}</div>`; return; }
-    clearInterval(iv);
-    if(s.erro){ $("#fs-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {};
+    if(s.rodando){ $("#fs-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
+    clearInterval(iv); const aberto = $("#dfsub").open;
+    if(s.erro){ avisar("Não deu certo (troca de fotos): " + s.erro, true); $("#fs-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
+    const r = s.resultado || {}; avisar("Pronto (troca de fotos): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
     fs_.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} foto(s) ${verbo}(s).${r.pulados ? " " + num(r.pulados) + " pulada(s) (mudaram desde a prévia)." : ""}${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Atenção: " + esc(r.falharam.join(" | ")) : ""}</div>`;
-    abrirFotosSubst();
+    if(aberto){ abrirFotosSubst(); } else { carregarResumo(); carregar(); }
   }, 1500);
 }
 
@@ -1917,12 +2745,12 @@ async function desfazerFotos(arquivo){
 function acompanharFotos(verbo){
   const iv = setInterval(async () => {
     const s = await api("/api/tarefa");
-    if(s.rodando){ $("#f-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}</div>`; return; }
-    clearInterval(iv);
-    if(s.erro){ $("#f-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
-    const r = s.resultado || {};
+    if(s.rodando){ $("#f-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
+    clearInterval(iv); const aberto = $("#dfoto").open;
+    if(s.erro){ avisar("Não deu certo (envio de fotos): " + s.erro, true); $("#f-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
+    const r = s.resultado || {}; avisar("Pronto (envio de fotos): " + num(r.gravados || 0) + " feito(s)" + ((r.falharam && r.falharam.length) ? " · " + r.falharam.length + " com erro" : ""), !!(r.falharam && r.falharam.length));
     fo.ultimo = `<div class="${r.falharam && r.falharam.length ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} foto${r.gravados === 1 ? "" : "s"} ${verbo}${r.gravados === 1 ? "" : "s"}${r.pulados ? " · " + num(r.pulados) + " pulada(s) (já tinham foto ou mudaram)" : ""}.${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${r.falharam && r.falharam.length ? "<br>Não deu certo: " + esc(r.falharam.join("; ")) : ""}</div>`;
-    abrirFotos();
+    if(aberto){ abrirFotos(); } else { carregarResumo(); carregar(); }
   }, 1500);
 }
 
@@ -1955,7 +2783,7 @@ function desenharImportar(){
         <label>Até <input type="date" id="v-fim" value="${ini > isoDia(new Date()) ? ini : isoDia(new Date())}"></label></div>
       <input type="file" id="f-vendas" accept=".csv,.xlsx,text/csv"></section>
     <section><b>Notas de entrada (fornecedores)</b>
-      <p>Arquivo CSV ou Excel (.xlsx) com os itens das notas. Pode reenviar o arquivo inteiro: só entram as notas novas.</p>
+      <p>Arquivo CSV ou Excel (.xlsx) com os itens das notas. Pode reenviar o arquivo inteiro: só entram as notas novas.${(()=>{ const r = RESUMO && RESUMO.importacoes || {}; const f = s => s ? String(s).slice(0,10).split("-").reverse().join("/") : ""; return r.ultima_nota_enviada ? "<br><b>Último envio de notas: " + esc(f(r.ultima_nota_enviada)) + "</b>" + (r.ultima_nota_emissao ? " (notas emitidas até " + esc(f(r.ultima_nota_emissao)) + ")" : "") : "<br><b>Nenhuma nota enviada ainda.</b>"; })()}</p>
       <input type="file" id="f-notas" accept=".csv,.xlsx,.pdf,text/csv" multiple> <small style="color:var(--muted)">(até 5 arquivos de uma vez: CSV, Excel ou PDF da nota)</small></section>
     <div id="m-msg"></div>`;
   $("#f-vendas").onchange = async e => {

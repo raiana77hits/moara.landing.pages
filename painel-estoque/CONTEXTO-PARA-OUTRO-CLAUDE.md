@@ -73,3 +73,16 @@ Migrações automáticas em `conectar()` (SCHEMA + ALTER TABLE de colunas faltan
 
 ## 9. Vocabulário
 Contado/conferido = estoque verificado à mão · Gestor Z = ERP oficial · Item API = API de catálogo do iFood · 202 = aceito, não publicado · Ocultar/Publicar = `published` False/True na Nuvemshop · "Editar itens em lote" = planilha do portal 99.
+
+
+## ATUALIZAÇÃO: base oficial agora é o programa 17 (tela 11.1)
+
+Esta pasta passou a conter a versão que a Rai realmente usa: layout **RayIntegration** (menu lateral, outra sessão) + 99Food v9.61 (29 categorias) + trabalho da Nuvemshop. **Parta SEMPRE destes arquivos** (ou dos que a Rai instalou); nunca de versões antigas, senão o layout dela some.
+
+Novidades da Nuvemshop (programa 17):
+- Preço/estoque no site: `previa_precos_site / aplicar_precos_site / desfazer_precos_site` (rotas `/api/nuvemshop/precos/*`, confirma "PRECO", backup `precosite_*.csv`). Estoque enviado = ESTIMADO de hoje, nunca a contagem antiga.
+- Janela de um produto (clique na etiqueta Nuvemshop): `previa_item_site / aplicar_item_site` (ativar, ocultar, cadastrar, cadastrar_ativar, foto, preço), executadas numa FILA em segundo plano (`FILA`, `/api/fila`), com avisos (toast) de 3 s.
+- Publicar: filtro "todas as contagens juntas" (`dia=todos`). Cadastro: produto contado à mão já é candidato.
+- Ocultar: ids da janela renomeados (`ocu-*`) para não colidir com "Organizar categorias".
+- Telas em lote usam `avisar()` ao terminar; podem ser fechadas durante a tarefa.
+- Regra: gravação em loja real só com prévia + confirmação + backup + desfazer.
