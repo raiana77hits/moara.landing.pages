@@ -5506,7 +5506,7 @@ def planilha_gestorz(con, filtro="sem_gestorz", q="", limite=0):
             base = f"2{prox:06d}00001"
             gtin = base + str((10 - sum(int(c) * (3 if k % 2 else 1) for k, c in enumerate(base)) % 10) % 10)
         linhas.append([prox, gtin, (r["nome"] or "").upper()[:120], r["custo"] or 0, 0, preco or 0, un,
-                       "00000000", "0000000", 0, "", g, g, 0, "N", 0, 0, ""])
+                       "00000000", "0000000", 0, "", g, g, 0, "N", 0, 0, 1])
         prox += 1
     nome = "Cadastro_Gestor_Z_%s.xlsx" % _brasilia().strftime("%Y-%m-%d")
     if os.path.exists(MODELO_GESTORZ):   # usa o próprio modelo do Gestor Z, só preenchendo as linhas
@@ -5538,7 +5538,7 @@ def _xlsx_do_modelo(linhas):
             ref = f"{_col_xlsx(j)}{i}"
             if j in (3, 5):                      # custo, venda
                 cels.append(f'<c r="{ref}" s="6"><v>{round(float(v), 2)}</v></c>')
-            elif j in (0, 4, 9, 13, 15, 16):     # código, margem, redução, peso, balança, validade
+            elif j in (0, 4, 9, 13, 15, 16, 17):     # código, margem, redução, peso, balança, validade
                 cels.append(f'<c r="{ref}" s="6"><v>{int(v)}</v></c>')
             elif j == 1 and str(v).isdigit() and len(str(v)) <= 15:   # GTIN como número, igual ao modelo
                 cels.append(f'<c r="{ref}" s="5"><v>{v}</v></c>')
