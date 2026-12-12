@@ -5501,7 +5501,11 @@ def planilha_gestorz(con, filtro="sem_gestorz", q="", limite=0):
         g = (r["grupo"] or "").strip().upper()
         g = g if g in grupos_gz else "DIVERSOS"     # só grupos que já existem no Gestor Z
         # mesmas colunas e valores-padrão que o Gestor Z usa nos produtos dele (NCM 00000000 = a conferir)
-        linhas.append([prox, r["ean"] or "", (r["nome"] or "").upper()[:120], r["custo"] or 0, 0, preco or 0, un,
+        gtin = r["ean"] or ""
+        if not gtin:   # o Gestor Z exige GTIN: gera o código interno no padrão dele (2 + código com 6 dígitos + 00001 + dígito)
+            base = f"2{prox:06d}00001"
+            gtin = base + str((10 - sum(int(c) * (3 if k % 2 else 1) for k, c in enumerate(base)) % 10) % 10)
+        linhas.append([prox, gtin, (r["nome"] or "").upper()[:120], r["custo"] or 0, 0, preco or 0, un,
                        "00000000", "0000000", 0, "", g, g, 0, "N", 0, 0, ""])
         prox += 1
     nome = "Cadastro_Gestor_Z_%s.xlsx" % _brasilia().strftime("%Y-%m-%d")
