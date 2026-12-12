@@ -5484,7 +5484,7 @@ def montar_xlsx(aba, cabecalhos, linhas, tipos, larguras=None):
     return buf.getvalue()
 
 
-def planilha_gestorz(con, filtro="sem_gestorz", q="", limite=0):
+def planilha_gestorz(con, filtro="sem_gestorz", q="", limite=0, so_ean=False):
     """Planilha no modelo de importação do Gestor Z com os produtos que ainda não estão lá. Não altera nada."""
     if filtro not in FILTROS:
         filtro = "sem_gestorz"
@@ -5495,6 +5495,8 @@ def planilha_gestorz(con, filtro="sem_gestorz", q="", limite=0):
     prox = (con.execute("SELECT MAX(CAST(gz_codigo AS INTEGER)) FROM produtos WHERE gz_codigo GLOB '[0-9]*' "
                         "AND length(gz_codigo)<=5").fetchone()[0] or 0) + 1
     grupos_gz = {(g[0] or "").strip().upper() for g in con.execute("SELECT DISTINCT grupo FROM produtos WHERE origem='gestorz'")}
+    if so_ean:   # só produtos que já têm código de barras real (nada de código gerado)
+        where += " AND p.ean IS NOT NULL AND length(p.ean) IN (8,12,13,14) AND p.ean GLOB '[0-9]*' AND p.ean NOT LIKE '20%' AND p.preco > 0"
     for r in con.execute(f"SELECT p.* FROM produtos p WHERE {where} ORDER BY p.nome" + (f" LIMIT {int(limite)}" if limite else ""), args):
         preco = r["preco_gz"] if r["preco_gz"] else r["preco"]
         un = (r["unidade"] or "UN").upper()[:3]
