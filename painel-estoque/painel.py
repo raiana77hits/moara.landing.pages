@@ -5516,6 +5516,9 @@ def _xlsx_do_modelo(linhas):
     ini, fim = xml.index("<sheetData>"), xml.index("</sheetData>")
     linha1 = re.search(r'<row r="1".*?</row>', xml, re.S).group(0)
     out = [linha1]
+    sst = origem.read("xl/sharedStrings.xml").decode("utf-8")
+    novas = []
+    base_n = int(re.search(r'uniqueCount="(\d+)"', sst).group(1))
     for i, lin in enumerate(linhas, start=2):
         cels = []
         for j, v in enumerate(lin):
@@ -5528,13 +5531,19 @@ def _xlsx_do_modelo(linhas):
                 cels.append(f'<c r="{ref}" s="5"><v>{v}</v></c>')
             else:
                 t = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(v))
-                cels.append(f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{xml_escape(t)}</t></is></c>')
+                novas.append(t)
+                cels.append(f'<c r="{ref}" t="s"><v>{base_n + len(novas) - 1}</v></c>')
         out.append(f'<row r="{i}">' + "".join(cels) + "</row>")
     novo = xml[:ini] + "<sheetData>" + "".join(out) + xml[fim:]
+    total = base_n + len(novas)
+    sst = re.sub(r'count="\d+" uniqueCount="\d+"', f'count="{total}" uniqueCount="{total}"', sst, 1)
+    sst = sst.replace("</sst>", "".join(f'<si><t xml:space="preserve">{xml_escape(t)}</t></si>' for t in novas) + "</sst>")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for item in origem.infolist():
-            z.writestr(item.filename, novo.encode("utf-8") if item.filename == "xl/worksheets/sheet1.xml" else origem.read(item.filename))
+            dados = (novo.encode("utf-8") if item.filename == "xl/worksheets/sheet1.xml"
+                     else sst.encode("utf-8") if item.filename == "xl/sharedStrings.xml" else origem.read(item.filename))
+            z.writestr(item.filename, dados)
     return buf.getvalue()
 
 
