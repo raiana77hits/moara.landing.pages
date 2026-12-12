@@ -5492,11 +5492,18 @@ def planilha_gestorz(con, filtro="sem_gestorz", q="", limite=0):
     cab = ["CODIGO", "GTIN", "DESCRICAO", "CUSTO", "MARGEM", "VENDA", "UN", "NCM", "CEST", "REDUCAO_BASE", "",
            "GRUPO", "SUBGRUPO", "PESO", "FRACIONAR", "ENVIAR_PARA_BALANCA", "DIAS_DE_VALIDADE", "COD_GRUPO_TRIBUTARIO"]
     linhas = []
+    prox = (con.execute("SELECT MAX(CAST(gz_codigo AS INTEGER)) FROM produtos WHERE gz_codigo GLOB '[0-9]*' "
+                        "AND length(gz_codigo)<=5").fetchone()[0] or 0) + 1
+    grupos_gz = {(g[0] or "").strip().upper() for g in con.execute("SELECT DISTINCT grupo FROM produtos WHERE origem='gestorz'")}
     for r in con.execute(f"SELECT p.* FROM produtos p WHERE {where} ORDER BY p.nome" + (f" LIMIT {int(limite)}" if limite else ""), args):
         preco = r["preco_gz"] if r["preco_gz"] else r["preco"]
         un = (r["unidade"] or "UN").upper()[:3]
-        linhas.append(["", r["ean"] or "", (r["nome"] or "").upper()[:120], r["custo"] or "", "", preco or "", un,
-                       "", "", "", "", r["grupo"] or "", "", "", "", "", "", ""])
+        g = (r["grupo"] or "").strip().upper()
+        g = g if g in grupos_gz else "DIVERSOS"     # só grupos que já existem no Gestor Z
+        # mesmas colunas e valores-padrão que o Gestor Z usa nos produtos dele (NCM 00000000 = a conferir)
+        linhas.append([prox, r["ean"] or "", (r["nome"] or "").upper()[:120], r["custo"] or 0, 0, preco or 0, un,
+                       "00000000", "0000000", 0, "", g, g, 0, "N", 0, 0, ""])
+        prox += 1
     nome = "Cadastro_Gestor_Z_%s.xlsx" % _brasilia().strftime("%Y-%m-%d")
     if os.path.exists(MODELO_GESTORZ):   # usa o próprio modelo do Gestor Z, só preenchendo as linhas
         return nome, _xlsx_do_modelo(linhas), len(linhas)
@@ -5522,11 +5529,13 @@ def _xlsx_do_modelo(linhas):
     for i, lin in enumerate(linhas, start=2):
         cels = []
         for j, v in enumerate(lin):
-            if v is None or v == "":
+            if v is None or (isinstance(v, str) and v == ""):
                 continue
             ref = f"{_col_xlsx(j)}{i}"
             if j in (3, 5):                      # custo, venda
                 cels.append(f'<c r="{ref}" s="6"><v>{round(float(v), 2)}</v></c>')
+            elif j in (0, 4, 9, 13, 15, 16):     # código, margem, redução, peso, balança, validade
+                cels.append(f'<c r="{ref}" s="6"><v>{int(v)}</v></c>')
             elif j == 1 and str(v).isdigit() and len(str(v)) <= 15:   # GTIN como número, igual ao modelo
                 cels.append(f'<c r="{ref}" s="5"><v>{v}</v></c>')
             else:
