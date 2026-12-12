@@ -2246,6 +2246,8 @@ def previa_item_site(con, pid):
             r["bloqueios"].append("Este produto não pode ser cadastrado agora: está inativo no painel, ou não foi contado à mão, nem vendeu no caixa, nem chegou em nota.")
         else:
             r["acao"] = "cadastrar"
+            r["categoria_id"] = item.get("categoria_id") or ""
+            r["categorias"] = categorias_lista(con)
             if r["foto_painel"] and hoje and (pr["preco"] or 0) > 0 and "sem preço" not in item["faltas"]:
                 r["acao2"] = "cadastrar_ativar"
             r["aviso"] = ("Vai ficar OCULTO no site depois de cadastrado." + (" Falta: " + ", ".join(item["faltas"]) + "." if item["faltas"] else ""))
@@ -2308,7 +2310,7 @@ def aplicar_item_site(pid, acao, valor, quem, progresso):
             if v.get("acao2") != "cadastrar_ativar":
                 raise RuntimeError("Falta foto, preço ou estoque de hoje para cadastrar e ativar de uma vez.")
             item = next(i for i in previa_cadastrar(con)["itens"] if i["pid"] == pid)
-            r1 = aplicar_cadastrar([{"pid": pid, "categoria_id": item.get("categoria_id") or ""}], quem, progresso)
+            r1 = aplicar_cadastrar([{"pid": pid, "categoria_id": (str(valor or "") or item.get("categoria_id") or "")}], quem, progresso)
             if r1.get("falharam") or not r1.get("gravados"):
                 return r1 | {"falharam": (r1.get("falharam") or ["Não consegui cadastrar."]) + ["Parei antes de ativar."]}
             progresso("Cadastrado. Ativando no site…")
@@ -2321,7 +2323,7 @@ def aplicar_item_site(pid, acao, valor, quem, progresso):
             return aplicar_publicar("todos", [pid], quem, progresso)
         if acao == "cadastrar":
             item = next(i for i in previa_cadastrar(con)["itens"] if i["pid"] == pid)
-            return aplicar_cadastrar([{"pid": pid, "categoria_id": item.get("categoria_id") or ""}], quem, progresso)
+            return aplicar_cadastrar([{"pid": pid, "categoria_id": (str(valor or "") or item.get("categoria_id") or "")}], quem, progresso)
         k = con.execute("SELECT id_externo FROM canais WHERE produto_id=? AND canal='nuvemshop'", (pid,)).fetchone()
         prod = int(k["id_externo"])
         backup = _salvar_backup_ocultar([[prod, v["sku"], v["nome"]]])
@@ -2395,6 +2397,141 @@ def fila_estado(desde):
     with _FILA_LOCK:
         return {"pendentes": len(FILA["jobs"]), "atual": FILA["atual"],
                 "resultados": [r for r in FILA["resultados"] if r["id"] > desde], "ultimo": FILA["seq"]}
+
+
+# ------------------------------------------------ edição em lote: nome, descrição, categoria (Nuvemshop)
+MAX_LOTE = 100
+
+
+def previa_lote_site(con, filtro="todos", busca=""):
+    """Produtos ligados ao site (uma variação só) para editar nome/descrição/categoria. Não altera nada."""
+    cats = categorias_lista(con)
+    itens, varias = [], 0
+    for r in con.execute(
+            "SELECT p.id pid, p.nome, p.descricao, p.categoria_id, p.sku, k.status, m.n FROM produtos p "
+            "JOIN canais k ON k.produto_id=p.id AND k.canal='nuvemshop' JOIN (SELECT produto_id, COUNT(*) n FROM canais "
+            "WHERE canal='nuvemshop' GROUP BY produto_id) m ON m.produto_id=p.id ORDER BY p.nome"):
+        if r["n"] > 1:
+            varias += 1
+            continue
+        if filtro == "sem_categoria" and r["categoria_id"]:
+            continue
+        if filtro == "sem_descricao" and (r["descricao"] or "").strip():
+            continue
+        if busca and busca.lower() not in (str(r["nome"]) + " " + str(r["sku"] or "")).lower():
+            continue
+        itens.append({"pid": r["pid"], "nome": r["nome"], "descricao": r["descricao"] or "", "sku": r["sku"] or "",
+                      "categoria_id": r["categoria_id"] or "", "publicado": r["status"] == "Publicado"})
+    total = len(itens)
+    return {"filtro": filtro, "total": total, "varias_variacoes": varias, "limite": MAX_LOTE,
+            "itens": itens[:MAX_LOTE], "categorias": cats}
+
+
+def _salvar_backup_lote(linhas):
+    os.makedirs(backups_dir(), exist_ok=True)
+    nome = f"lote_{datetime.now():%Y%m%d_%H%M%S}.csv"
+    with open(os.path.join(backups_dir(), nome), "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["pid", "nome_antes", "descricao_antes", "categoria_antes", "nome_para", "descricao_para", "categoria_para"])
+        w.writerows(linhas)
+    return nome
+
+
+def listar_backups_lote():
+    if not os.path.isdir(backups_dir()):
+        return []
+    saida = []
+    for nome in sorted(os.listdir(backups_dir()), reverse=True):
+        if nome.startswith("lote_") and nome.endswith(".csv") and not nome.endswith(".desfeito.csv"):
+            caminho = os.path.join(backups_dir(), nome)
+            with open(caminho, encoding="utf-8-sig") as f:
+                qtd = max(0, sum(1 for _ in f) - 1)
+            saida.append({"arquivo": nome, "itens": qtd, "quando": datetime.fromtimestamp(os.path.getmtime(caminho)).strftime("%Y-%m-%d %H:%M")})
+    return saida
+
+
+def _aplicar_campos(con, pid, nome, desc, cat, quem):
+    """Grava no painel e manda ao site só o que mudou. Devolve os campos enviados."""
+    p = con.execute("SELECT nome, descricao, categoria_id FROM produtos WHERE id=?", (pid,)).fetchone()
+    dados, campos = {"quem": quem}, []
+    if nome is not None and nome != p["nome"]:
+        dados["nome"] = nome; campos.append("nome")
+    if desc is not None and (desc or "") != (p["descricao"] or ""):
+        dados["descricao"] = desc; campos.append("descricao")
+    if cat is not None and str(cat) != str(p["categoria_id"] or ""):
+        dados["categoria_id"] = cat; campos.append("categoria")
+    if not campos:
+        return []
+    alterar(con, pid, dados)
+    if "categoria" in campos and not cat:
+        campos.remove("categoria")
+    if campos:
+        enviar_produto_site(con, pid, quem, campos)
+    return campos
+
+
+def aplicar_lote_site(itens_in, quem, progresso):
+    cfg = _exigir_nuvemshop()           # confere a conexão antes de mexer em qualquer coisa
+    if not itens_in:
+        raise RuntimeError("Nada para gravar.")
+    if len(itens_in) > MAX_LOTE:
+        raise RuntimeError(f"Por segurança, grave no máximo {MAX_LOTE} por vez.")
+    con = conectar()
+    try:
+        progresso("Lendo a loja para conferir o estado atual…")
+        sync_nuvemshop(con)
+        linhas, plano = [], []
+        for it in itens_in:
+            pid = int(it["pid"])
+            p = con.execute("SELECT nome, descricao, categoria_id FROM produtos WHERE id=?", (pid,)).fetchone()
+            n = con.execute("SELECT COUNT(*) FROM canais WHERE produto_id=? AND canal='nuvemshop'", (pid,)).fetchone()[0]
+            if not p or n != 1:
+                continue
+            nome = " ".join(str(it["nome"]).split()) if it.get("nome") is not None else None
+            desc = str(it["descricao"]).strip() if it.get("descricao") is not None else None
+            cat = str(it["categoria_id"]) if it.get("categoria_id") not in (None, "") else None
+            plano.append((pid, nome, desc, cat, p))
+            linhas.append([pid, p["nome"], p["descricao"] or "", p["categoria_id"] or "",
+                           nome if nome is not None else "", desc if desc is not None else "", cat or ""])
+        if not plano:
+            return {"gravados": 0, "pulados": len(itens_in), "falharam": [], "backup": None}
+        backup = _salvar_backup_lote(linhas)          # antes de mexer: dá para desfazer
+        ok, falharam = 0, []
+        for n, (pid, nome, desc, cat, p) in enumerate(plano, 1):
+            progresso(f"Gravando {n} de {len(plano)}: {p['nome'][:40]}")
+            try:
+                if _aplicar_campos(con, pid, nome, desc, cat, quem):
+                    ok += 1
+            except Exception as e:  # noqa: BLE001
+                falharam.append(f"{p['nome'][:40]}: {e}")
+            time.sleep(0.6)
+        return {"gravados": ok, "pulados": len(itens_in) - len(plano), "falharam": falharam[:10], "backup": backup}
+    finally:
+        con.close()
+
+
+def desfazer_lote_site(arquivo, quem, progresso):
+    _exigir_nuvemshop()
+    if arquivo not in {b["arquivo"] for b in listar_backups_lote()}:
+        raise RuntimeError("Backup não encontrado.")
+    with open(os.path.join(backups_dir(), arquivo), encoding="utf-8-sig", newline="") as f:
+        linhas = list(csv.DictReader(f))
+    con = conectar()
+    try:
+        ok, falharam = 0, []
+        for n, l in enumerate(linhas, 1):
+            progresso(f"Voltando {n} de {len(linhas)}…")
+            try:
+                if _aplicar_campos(con, int(l["pid"]), l["nome_antes"], l["descricao_antes"], l["categoria_antes"], quem):
+                    ok += 1
+            except Exception as e:  # noqa: BLE001
+                falharam.append(f"{l['nome_antes'][:40]}: {e}")
+            time.sleep(0.6)
+        if not falharam:
+            os.replace(os.path.join(backups_dir(), arquivo), os.path.join(backups_dir(), arquivo[:-4] + ".desfeito.csv"))
+        return {"gravados": ok, "pulados": 0, "falharam": falharam[:10], "backup": None}
+    finally:
+        con.close()
 
 
 # ------------------------------------------- cadastrar produtos novos na Nuvemshop
@@ -5761,6 +5898,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(previa_publicar(con, qs.get("dia", "")))
             if u.path == "/api/nuvemshop/item/previa":
                 return self._json(previa_item_site(con, int(qs.get("pid", "0") or 0)))
+            if u.path == "/api/nuvemshop/lote/previa":
+                return self._json(previa_lote_site(con, qs.get("filtro", "todos"), qs.get("q", "")))
+            if u.path == "/api/nuvemshop/lote/backups":
+                return self._json({"itens": listar_backups_lote()})
             if u.path == "/api/nuvemshop/precos/previa":
                 return self._json(previa_precos_site(con, qs.get("modo", "preco")))
             if u.path == "/api/nuvemshop/precos/backups":
@@ -5954,6 +6095,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not d.get("confirma"):
                     return self._json({"erro": "Falta confirmar."}, 400)
                 return self._json(fila_entrar(con, int(d.get("pid") or 0), str(d.get("acao") or ""), d.get("valor"), (d.get("quem") or "painel")[:40]))
+            if u.path == "/api/nuvemshop/lote/aplicar":
+                d = json.loads(self._corpo() or b"{}")
+                if str(d.get("confirma") or "").strip().upper() != "EDITAR":
+                    return self._json({"erro": "Digite EDITAR para confirmar."}, 400)
+                _tarefa(aplicar_lote_site, d.get("itens") or [], (d.get("quem") or "painel")[:40])
+                return self._json({"ok": True})
+            if u.path == "/api/nuvemshop/lote/desfazer":
+                d = json.loads(self._corpo() or b"{}")
+                _tarefa(desfazer_lote_site, str(d.get("arquivo") or ""), (d.get("quem") or "painel")[:40])
+                return self._json({"ok": True})
             if u.path == "/api/nuvemshop/precos/aplicar":
                 d = json.loads(self._corpo() or b"{}")
                 if str(d.get("confirma") or "").strip().upper() != "PRECO":

@@ -849,7 +849,8 @@ body[data-mod] .mod-barra.geral{display:none}
       <button id="b-cad2">Cadastrar produtos novos no site</button>
       <button id="b-foto2">Enviar fotos para a Nuvemshop (produtos sem foto)</button>
       <button id="b-fsub2">Trocar as fotos antigas do site pelas novas</button>
-      <button id="b-org2">Organizar categorias dos produtos</button></section>
+      <button id="b-org2">Organizar categorias dos produtos</button>
+      <button id="b-lote2">Nome, descrição e categoria em lote</button></section>
     <section><b>4. Mostrar ou esconder no site</b>
       <button id="b-pub2">Mostrar no site o que já contei</button>
       <button id="b-ocu2">Esconder do site o que ainda não contei</button></section>
@@ -857,6 +858,11 @@ body[data-mod] .mod-barra.geral{display:none}
 </dialog>
 
 <div id="toasts" role="status" aria-live="polite"></div><div id="fila-ind"></div>
+<dialog id="dlote">
+  <div class="topo"><h3>Nome, descrição e categoria</h3><button id="lt-x">Fechar</button></div>
+  <div class="corpo imp" id="lt-corpo"></div>
+</dialog>
+
 <dialog id="ditem">
   <div class="topo"><h3 id="it-tit">Produto no site</h3><button id="it-x">Fechar</button></div>
   <div class="corpo imp" id="it-corpo"></div>
@@ -997,7 +1003,7 @@ const LOJAS_INFO = {
   "99food":{nome:"99Food", ic:"bike", sub:"A 99Food recebe apenas planilha: o painel não envia nada direto para ela.", canal:"99food", meta:"n99_catalogo_em",
     acoes:[["#b-n99","plug","99Food (API): prévia","Somente prévia, sem envio"],["#b-ifood","download","Planilhas dos apps (iFood e 99)","Planilhas para edição em lote"]]},
   nuvemshop:{nome:"Nuvemshop", ic:"globe", sub:"Site da loja. Toda gravação tem prévia e desfazer.", canal:"nuvemshop", meta:"nuvemshop_sync_em",
-    acoes:[["#b-imp3","refresh","1. Ler a loja","Traz do site o que está publicado, oculto e o estoque"],["#b-prc2","tag","2. Atualizar preço e estoque","Só preço, ou produto completo (preço + estoque de hoje)"],["#b-sync","refresh","3. Só estoque","Zerar, repor ou usar o estimado, com prévia e desfazer"],["#b-cad","box","4. Cadastrar produtos novos","Produtos que ainda não estão no site"],["#b-pub","checkc","5. Mostrar no site","Publicar o que já foi contado"],["#b-ocu2","flag","6. Tirar do ar","Esconder do site o que ainda não foi contado"],["#b-foto","image","7. Enviar fotos","Fotos tiradas na prateleira"],["#b-fsub2","image","8. Trocar fotos antigas","Trocar as fotos do site pelas novas"],["#b-org","layers","9. Organizar categorias","Sugestões de categoria"]]},
+    acoes:[["#b-imp3","refresh","1. Ler a loja","Traz do site o que está publicado, oculto e o estoque"],["#b-prc2","tag","2. Atualizar preço e estoque","Só preço, ou produto completo (preço + estoque de hoje)"],["#b-sync","refresh","3. Só estoque","Zerar, repor ou usar o estimado, com prévia e desfazer"],["#b-cad","box","4. Cadastrar produtos novos","Produtos que ainda não estão no site"],["#b-pub","checkc","5. Mostrar no site","Publicar o que já foi contado"],["#b-ocu2","flag","6. Tirar do ar","Esconder do site o que ainda não foi contado"],["#b-foto","image","7. Enviar fotos","Fotos tiradas na prateleira"],["#b-fsub2","image","8. Trocar fotos antigas","Trocar as fotos do site pelas novas"],["#b-org","layers","9. Organizar categorias","Sugestões de categoria"],["#b-lote2","pencil","10. Nome, descrição e categoria","Editar vários produtos do site de uma vez"]]},
   gestorz:{nome:"Gestor Z", ic:"db", sub:"Sistema de gestão: fonte do preço oficial. O painel só lê dele (notas e vendas importadas).", canal:null,
     acoes:[["#b-cruz","sheet","Cruzamento de preços","Preço oficial × painel × lojas"],["#b-mov","db","Notas e vendas","Entradas de fornecedores e vendas do caixa"],["#b-imp2","refresh","Atualizar dados","Importar arquivos do Gestor Z e das lojas"]]}
 };
@@ -2498,6 +2504,84 @@ async function vigiarFila(){
 }
 (async () => { try{ const f = await api("/api/fila?desde=0"); filaUltimo = f.ultimo; if(f.pendentes || f.atual) vigiarFila(); }catch(e){} })();
 
+/* ------------------------------------------------ edição em lote: nome, descrição, categoria */
+const lt = {filtro:"todos", q:"", ultimo:""};
+$("#b-lote2").onclick = () => abrirLote();
+$("#lt-x").onclick = () => { $("#dlote").close(); try{ carregarResumo(); carregar(); }catch(e){} };
+async function abrirLote(){
+  try{ await abrirLote2(); }catch(e){ $("#lt-corpo").innerHTML = `<div class="erro-msg">Erro: ${esc(String(e && e.message || e))}</div>`; }
+}
+async function abrirLote2(){
+  $("#dlote").showModal(); const c = $("#lt-corpo");
+  const r = await api("/api/resumo");
+  if(!r.nuvemshop_configurada){ c.innerHTML = `<section><b>Conecte a Nuvemshop primeiro</b></section>`; return; }
+  const p = await api("/api/nuvemshop/lote/previa?filtro=" + lt.filtro + "&q=" + encodeURIComponent(lt.q)), bk = await api("/api/nuvemshop/lote/backups");
+  const opcoes = cid => `<option value="">— sem categoria —</option>` + p.categorias.map(k => `<option value="${esc(k.id)}" ${String(k.id) === String(cid) ? "selected" : ""}>${esc(k.nome)}</option>`).join("");
+  c.innerHTML = `<section><b>1. Escolha quais mostrar</b>
+    <div class="sel-barra"><select id="lt-filtro"><option value="todos" ${lt.filtro === "todos" ? "selected" : ""}>Todos os produtos do site</option><option value="sem_categoria" ${lt.filtro === "sem_categoria" ? "selected" : ""}>Sem categoria</option><option value="sem_descricao" ${lt.filtro === "sem_descricao" ? "selected" : ""}>Sem descrição</option></select>
+    <input type="search" id="lt-busca" placeholder="Buscar nome ou SKU e apertar Enter" value="${esc(lt.q)}"></div>
+    <p><b>${num(p.total)}</b> produtos${p.total > p.limite ? ` (mostrando os ${p.limite} primeiros: use a busca para achar os outros)` : ""}. ${p.varias_variacoes ? num(p.varias_variacoes) + " com várias variações ficam de fora." : ""}</p></section>
+  <section><b>2. Edite</b> <small>Só vai ao site o que você mudar. Marque os produtos e use a categoria de cima para aplicar em todos de uma vez.</small>
+    <div class="sel-barra"><button id="lt-todos">Marcar todos</button><button id="lt-nenhum">Desmarcar</button>
+    <select id="lt-catlote">${opcoes("")}</select><button id="lt-aplicarcat">Aplicar categoria nos marcados</button></div>
+    <div class="lista-prev" id="lt-lista">${p.itens.map(i => `<div class="pv" data-pid="${i.pid}" data-n="${esc(i.nome)}" data-d="${esc(i.descricao)}" data-c="${esc(i.categoria_id)}" style="display:block">
+      <label><input type="checkbox" class="lt-ck"> <small>${esc(i.sku)}${i.publicado ? "" : " · oculto"}</small></label>
+      <input class="lt-nome" value="${esc(i.nome)}" maxlength="150" style="width:100%">
+      <select class="lt-cat" style="width:100%">${opcoes(i.categoria_id)}</select>
+      <textarea class="lt-desc" rows="2" maxlength="2000" placeholder="Descrição" style="width:100%">${esc(i.descricao)}</textarea></div>`).join("") || "<p>Nada para mostrar.</p>"}</div>
+    <p><b id="lt-cont"></b></p>
+    <p>Máximo ${p.limite} por vez. <b>Para o primeiro teste, mude só 1 ou 2.</b> Para confirmar, digite <b>EDITAR</b>:</p><input id="lt-conf" autocomplete="off" placeholder="EDITAR">
+    <button class="pri" id="lt-go">Gravar</button></section>
+  <div id="lt-andamento" role="status"></div>
+  <section><b>Desfazer</b>${bk.itens.length ? bk.itens.slice(0, 5).map(b => `<div class="bk"><span>${data(b.quando)} · ${b.itens} produtos</span><button data-lbk="${esc(b.arquivo)}">Voltar ao que era antes</button></div>`).join("") : "<p>Nada para desfazer.</p>"}</section>`;
+  if(lt.ultimo) $("#lt-andamento").innerHTML = lt.ultimo;
+  const linhas = () => [...c.querySelectorAll("#lt-lista .pv")];
+  const mudou = l => ({
+    pid: +l.dataset.pid, nome: l.querySelector(".lt-nome").value.trim(), descricao: l.querySelector(".lt-desc").value.trim(), categoria_id: l.querySelector(".lt-cat").value,
+    m: l.querySelector(".lt-nome").value.trim() !== l.dataset.n || l.querySelector(".lt-desc").value.trim() !== l.dataset.d.trim() || (l.querySelector(".lt-cat").value !== l.dataset.c && l.querySelector(".lt-cat").value !== "")});
+  const atualizar = () => {
+    const ed = linhas().map(mudou).filter(x => x.m).length, g = $("#lt-go");
+    $("#lt-cont").textContent = `${ed} produto${ed === 1 ? "" : "s"} com mudança`;
+    g.textContent = `Gravar ${ed} no site`; g.disabled = ed === 0 || ed > p.limite || $("#lt-conf").value.trim().toUpperCase() !== "EDITAR";
+  };
+  c.addEventListener("input", atualizar); c.addEventListener("change", atualizar);
+  $("#lt-filtro").onchange = e => { lt.filtro = e.target.value; abrirLote(); };
+  $("#lt-busca").onkeydown = e => { if(e.key === "Enter"){ lt.q = e.target.value; abrirLote(); } };
+  $("#lt-todos").onclick = () => { c.querySelectorAll(".lt-ck").forEach(x => x.checked = true); };
+  $("#lt-nenhum").onclick = () => { c.querySelectorAll(".lt-ck").forEach(x => x.checked = false); };
+  $("#lt-aplicarcat").onclick = () => { const v = $("#lt-catlote").value; if(!v){ avisar("Escolha uma categoria primeiro.", true); return; }
+    linhas().forEach(l => { if(l.querySelector(".lt-ck").checked) l.querySelector(".lt-cat").value = v; }); atualizar(); };
+  c.querySelectorAll("[data-lbk]").forEach(b => b.onclick = () => desfazerLote(b.dataset.lbk));
+  $("#lt-go").onclick = async () => {
+    const itens = linhas().map(mudou).filter(x => x.m).map(x => ({pid:x.pid, nome:x.nome, descricao:x.descricao, categoria_id:x.categoria_id}));
+    if(!confirm(`Vou gravar ${itens.length} produto${itens.length === 1 ? "" : "s"} no painel e no site. Fica backup e dá para desfazer. Confirmar?`)) return;
+    lt.ultimo = ""; $("#lt-go").disabled = true;
+    try{
+      await api("/api/nuvemshop/lote/aplicar", {method:"POST", body:JSON.stringify({itens, confirma:$("#lt-conf").value, quem:quemContando()})});
+      acompanharLote("gravado");
+    }catch(e){ $("#lt-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
+  };
+  atualizar();
+}
+async function desfazerLote(arquivo){
+  if(!confirm("Vou voltar nome, descrição e categoria desse lote ao que eram antes. Confirmar?")) return;
+  lt.ultimo = "";
+  try{ await api("/api/nuvemshop/lote/desfazer", {method:"POST", body:JSON.stringify({arquivo, quem:quemContando()})}); acompanharLote("restaurado"); }
+  catch(e){ $("#lt-andamento").innerHTML = `<div class="erro-msg">${esc(e.message)}</div>`; }
+}
+function acompanharLote(verbo){
+  const iv = setInterval(async () => {
+    const s = await api("/api/tarefa");
+    if(s.rodando){ $("#lt-andamento").innerHTML = `<div class="ok-msg">${esc(s.msg)}<br><small>Pode fechar esta janela: avisa quando terminar.</small></div>`; return; }
+    clearInterval(iv); const aberto = $("#dlote").open;
+    if(s.erro){ avisar("Não deu certo (edição em lote): " + s.erro, true); $("#lt-andamento").innerHTML = `<div class="erro-msg">Não deu certo: ${esc(s.erro)}</div>`; return; }
+    const r = s.resultado || {}, ruim = r.falharam && r.falharam.length;
+    avisar("Pronto (edição em lote): " + num(r.gravados || 0) + " feito(s)" + (ruim ? " · " + r.falharam.length + " com erro" : ""), !!ruim);
+    lt.ultimo = `<div class="${ruim ? "erro-msg" : "ok-msg"}"><b>Pronto.</b> ${num(r.gravados)} produto(s) ${verbo}(s).${r.backup ? "<br>Backup: " + esc(r.backup) : ""}${ruim ? "<br>Não deu certo: " + esc(r.falharam.join(" | ")) : ""}</div>`;
+    if(aberto) abrirLote(); else { try{ carregarResumo(); carregar(); }catch(e){} }
+  }, 1500);
+}
+
 /* ------------------------------------------------ um produto: ativar / ocultar / cadastrar na Nuvemshop */
 $("#it-x").onclick = () => { $("#ditem").close(); try{ carregarResumo(); carregar(); }catch(e){} };
 async function abrirItemSite(pid, msg){
@@ -2514,6 +2598,7 @@ async function abrirItemSite(pid, msg){
       <p>Preço: <b>${v.preco ? "R$ " + Number(v.preco).toFixed(2).replace(".", ",") : "—"}</b> · Estoque de hoje: <b>${v.estoque_hoje === null ? "não contado" : v.estoque_hoje}</b> · Foto no site: <b>${v.foto ? "sim" : "não"}</b> · Foto no painel: <b>${v.foto_painel ? "sim" : "não"}</b></p>
       ${v.aviso ? `<p>${esc(v.aviso)}</p>` : ""}
       ${v.bloqueios.length ? `<div class="erro-msg">${v.bloqueios.map(esc).join("<br>")}</div>` : ""}
+      ${v.categorias ? `<p><b>Categoria no site</b><br><select id="it-cat"><option value="">— sem categoria —</option>${v.categorias.map(k => `<option value="${esc(k.id)}" ${String(k.id) === String(v.categoria_id) ? "selected" : ""}>${esc(k.nome)}</option>`).join("")}</select></p>` : ""}
       ${foto && !v.foto ? `<p><b>Foto</b><br><input type="file" id="it-arq" accept="image/*"> <small>(escolha da galeria ou tire na hora)</small></p>` : ""}
       ${v.pode_foto ? `<p><button id="it-foto">Enviar a foto do painel para o site</button></p>` : ""}
       ${v.pode_preco ? `<p><b>Preço no site (R$)</b><br><input id="it-preco" inputmode="decimal" value="${v.preco_sugerido ? String(v.preco_sugerido).replace(".", ",") : ""}" style="width:110px"> <button id="it-gpreco">Gravar preço no site</button></p>` : ""}
@@ -2537,8 +2622,8 @@ async function abrirItemSite(pid, msg){
     };
     if($("#it-foto")) $("#it-foto").onclick = () => rodar("foto", null, "Enviar a foto para o site");
     if($("#it-gpreco")) $("#it-gpreco").onclick = () => rodar("preco", $("#it-preco").value, "Gravar o preço R$ " + $("#it-preco").value + " no site");
-    if($("#it-go2")) $("#it-go2").onclick = () => rodar("cadastrar_ativar", null, "Cadastrar, subir a foto e ATIVAR no site (clientes passam a ver)");
-    if($("#it-go")) $("#it-go").onclick = () => rodar(v.acao, null, rot);
+    if($("#it-go2")) $("#it-go2").onclick = () => rodar("cadastrar_ativar", $("#it-cat") ? $("#it-cat").value : null, "Cadastrar, subir a foto e ATIVAR no site (clientes passam a ver)");
+    if($("#it-go")) $("#it-go").onclick = () => rodar(v.acao, v.acao === "cadastrar" && $("#it-cat") ? $("#it-cat").value : null, rot);
   }catch(e){ c.innerHTML = `<div class="erro-msg">${esc(String(e.message || e))}</div>`; }
 }
 
