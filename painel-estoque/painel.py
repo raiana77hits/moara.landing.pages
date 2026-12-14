@@ -5666,7 +5666,7 @@ def fotos_do_periodo(con, periodo):
     return ini, fim, achadas, sem_arquivo
 
 
-def previa_fotos(con, periodo):
+def previa_fotos_periodo(con, periodo):
     ini, fim, achadas, sem_arquivo = fotos_do_periodo(con, periodo)
     total = sum(a[2] for a in achadas)
     return {"periodo": periodo, "titulo": PERIODOS_FOTO[periodo], "de": ini, "ate": fim, "quantidade": len(achadas),
@@ -6033,7 +6033,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(corpo)
                 return
             if u.path == "/api/fotos/previa":
-                return self._json(previa_fotos(con, qs.get("periodo", "")))
+                return self._json(previa_fotos_periodo(con, qs.get("periodo", "")))
             if u.path == "/api/exportar.xlsx":
                 nome_x, corpo = exportar_xlsx(con, qs.get("modulo", "produtos"), qs.get("q", ""),
                                               qs.get("filtro", "todos"), qs.get("grupo", ""))
