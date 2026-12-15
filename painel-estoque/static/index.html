@@ -938,7 +938,7 @@ body[data-mod] .mod-barra.geral{display:none}
 </dialog>
 
 <script>
-const VERSAO = "17";
+const VERSAO = "20";
 const $ = s => document.querySelector(s);
 const est = {q:"", filtro:"todos", grupo:"", pagina:1, total:0, modulo:null};
 let RESUMO = null;
@@ -1673,7 +1673,7 @@ document.addEventListener("click", async e => {
   delete b.dataset.busy;
 }, true);
 document.addEventListener("keydown", e => { if((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".pill.clicavel[data-pid]")){ e.preventDefault(); e.target.click(); } });
-const BUILD = "11.1";
+const BUILD = "20";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
