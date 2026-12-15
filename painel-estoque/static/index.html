@@ -136,6 +136,10 @@ dialog{border:1px solid var(--line);border-radius:10px;padding:0;width:min(720px
 #dcats .tile .l{font-size:16px;font-weight:700;line-height:1.25;color:var(--ink)}
 #dcats .tile .n2{font-size:13px;color:var(--muted);background:var(--kraft-soft);padding:2px 9px;border-radius:999px}
 dialog::backdrop{background:rgba(24,37,42,.45)}
+.t-modo{font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;border-radius:99px;padding:2px 9px;margin-left:10px;white-space:nowrap;cursor:help}
+.t-modo.m-real{background:var(--ok-bg);color:var(--ok)}
+.t-modo.m-bloqueado{background:var(--warn-bg);color:var(--warn)}
+.t-modo.m-teste{background:var(--line);color:var(--ink)}
 .topo{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start}
 .topo h3{margin:0;font-size:18px;flex:1;overflow-wrap:anywhere}
 .corpo{padding:16px 18px;display:flex;flex-direction:column;gap:16px;overflow:auto;max-height:calc(90vh - 70px)}
@@ -612,6 +616,7 @@ body[data-mod] .mod-barra.geral{display:none}
   <div class="topbar">
     <button class="t-menu" id="t-menu" aria-label="Abrir ou recolher o menu" title="Menu"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
     <span class="t-tit" id="t-tit">Dashboard</span><span class="t-sep">/</span><span class="t-loja">Casa de Embalagens Cangaíba</span>
+    <span class="t-modo" id="t-modo" hidden></span>
     <span class="t-datas" id="t-datas"></span>
     <div class="t-acoes">
       <button id="t-imp" title="Atualizar dados"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>Atualizar dados</button>
@@ -1311,6 +1316,10 @@ async function carregarResumo(){
   g.value = est.grupo;
   desenharNav(); desenharChips(); desenharInicio(); desenharExtras();
   $("#datas").textContent = " · " + datasTexto();
+  const mo = $("#t-modo"), MODOS_TXT = {real: ["Real", "Modo real: o painel pode ler e enviar para as lojas, sempre com prévia e confirmação."],
+    bloqueado: ["Bloqueado", "Modo bloqueado: nada é enviado nem lido das lojas. Só os dados deste computador."],
+    teste: ["Teste", "Modo de teste: dados fictícios, sem nenhuma conexão com lojas reais."]};
+  if(mo){ const t = MODOS_TXT[r.modo]; mo.hidden = !t; if(t){ mo.textContent = t[0]; mo.title = t[1]; mo.className = "t-modo m-" + r.modo; } }
   $("#rodape").innerHTML = esc(datasTexto()) + "<br>RayIntegration · tela versão " + BUILD + " · programa versão " + esc(r.servidor || "?") + (r.pasta ? "<br><small>Pasta do programa: " + esc(r.pasta) + "</small>" : "");
   $("#i-nuvem").disabled = !r.nuvemshop_configurada;
   if(!r.nuvemshop_configurada) $("#i-nuvem").textContent = "Falta conectar a Nuvemshop (token no config.json)";
