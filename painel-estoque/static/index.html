@@ -1638,14 +1638,14 @@ $("#b-filtros").onclick = () => { $("#nav").classList.add("aberto"); $("#nav").s
 $("#nav-x").onclick = () => $("#nav").classList.remove("aberto");
 $("#ant").onclick = () => { est.pagina--; recarregar(true); };
 $("#prox").onclick = () => { est.pagina++; recarregar(true); };
-$("#linhas").addEventListener("change", e => { if(e.target.matches("input")) salvarEstoque(e.target); });
+$("#linhas").addEventListener("change", e => { if(e.target.matches("input:not(.sel-ck)")) salvarEstoque(e.target); });
 $("#linhas").addEventListener("keydown", e => {
   if(e.key !== "Enter" || !e.target.matches("input")) return;
   e.preventDefault();
   const prox = e.target.closest(".lin").nextElementSibling; e.target.blur();
   if(prox) prox.querySelector("input").focus();
 });
-$("#linhas").addEventListener("click", e => { const n = e.target.closest(".nome,.foto"); if(n) abrir(n.closest(".lin").dataset.id); });
+$("#linhas").addEventListener("click", e => { if(e.target.closest(".sel-lin")) return; const n = e.target.closest(".nome,.foto"); if(n) abrir(n.closest(".lin").dataset.id); });
 $("#d-x").onclick = () => fecharFicha();
 $("#dlg").addEventListener("cancel", e => { if(FICHA && FICHA.suja()){ e.preventDefault(); fecharFicha(); } });
 $("#zoom-x").onclick = () => $("#dzoom").close();
