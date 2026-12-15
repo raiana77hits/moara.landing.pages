@@ -27,8 +27,10 @@ def cenario(cfg=None):
     """Cria pasta temporária com config fictício e devolve (pasta, caminho_db, caminho_config)."""
     p = pasta_nova()
     c = os.path.join(p, "config.json")
+    dados = dict(CONFIG_COM_CREDENCIAIS if cfg is None else cfg)
+    dados["ambiente"] = "ficticio"          # sem esta marca o modo teste recusa o config
     with open(c, "w", encoding="utf-8") as f:
-        json.dump(CONFIG_COM_CREDENCIAIS if cfg is None else cfg, f)
+        json.dump(dados, f)
     return p, os.path.join(p, "banco.db"), c
 
 

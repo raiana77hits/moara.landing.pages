@@ -143,7 +143,51 @@ def _exigir_ambiente_de_teste():
                              f"ou na pasta temporária (era: {caminho}). Banco e credenciais de produção não são carregados.")
 
 
+def _exigir_config_ficticio():
+    """Config de teste precisa ter a marca "ambiente": "ficticio". O config.json de verdade não tem, então é recusado."""
+    if MODO != "teste" or not os.path.exists(CONFIG_PATH):
+        return
+    try:
+        with open(CONFIG_PATH, encoding="utf-8") as f:
+            marca = json.load(f).get("ambiente")
+    except (OSError, ValueError):
+        marca = None
+    if marca != "ficticio":
+        raise SystemExit("MODO TESTE recusado: o config precisa ter \"ambiente\": \"ficticio\" (só dados e credenciais "
+                         "fictícios). O config.json de produção nunca é carregado no teste.")
+
+
+def _exigir_banco_ficticio(caminho):
+    """Banco de teste: com produtos e sem a marca de fictício é recusado ANTES de qualquer escrita
+    (aberto só para leitura, sem criar tabela nem mexer no arquivo). Banco novo ou vazio é aceito."""
+    if MODO != "teste" or not os.path.exists(caminho):
+        return
+    ro = sqlite3.connect("file:" + urllib.parse.quote(os.path.abspath(caminho)) + "?mode=ro", uri=True)
+    try:
+        try:
+            n = ro.execute("SELECT COUNT(*) FROM produtos").fetchone()[0]
+        except sqlite3.OperationalError:
+            n = 0
+        try:
+            marca = ro.execute("SELECT valor FROM meta WHERE chave='ambiente_ficticio'").fetchone()
+        except sqlite3.OperationalError:
+            marca = None
+    finally:
+        ro.close()
+    if n and not marca:
+        raise SystemExit("MODO TESTE recusado: este banco tem produtos mas não tem a marca de dados fictícios. "
+                         "Pode ser uma cópia do banco de produção. Nada foi alterado nele. Apague a pasta de teste e "
+                         "crie o banco fictício de novo (ferramentas/criar_dados_ficticios.py).")
+
+
+def _marcar_banco_ficticio(con):
+    if MODO == "teste" and not con.execute("SELECT 1 FROM meta WHERE chave='ambiente_ficticio'").fetchone():
+        set_meta(con, "ambiente_ficticio", "1")
+        con.commit()
+
+
 _exigir_ambiente_de_teste()
+_exigir_config_ficticio()
 VERSAO_SERVIDOR = "21"     # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = ("nuvemshop", "ifood", "99food")
@@ -323,10 +367,12 @@ def fotos_dir():
 
 
 def conectar():
+    _exigir_banco_ficticio(DB_PATH)
     con = sqlite3.connect(DB_PATH, timeout=30)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
+    _marcar_banco_ficticio(con)
     colunas = {r["name"] for r in con.execute("PRAGMA table_info(produtos)")}
     if "foto_url" not in colunas:          # banco criado por uma versão anterior
         con.execute("ALTER TABLE produtos ADD COLUMN foto_url TEXT")

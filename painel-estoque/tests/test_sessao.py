@@ -27,7 +27,7 @@ def subir(modo="teste", db=None, cfg=None):
     h = subprocess.run([sys.executable, "-I", "-c", cod], capture_output=True, text=True,
                        env=ambiente(db, c, modo)).stdout.strip()
     with open(c, "w") as f:
-        json.dump({"senha_hash": h}, f)
+        json.dump({"senha_hash": h, "ambiente": "ficticio"}, f)
     proc = subprocess.Popen([sys.executable, "-I", "-u", os.path.join(RAIZ, "painel.py"), "servir", "--sem-navegador"],
                             env=ambiente(db, c, modo, {"PAINEL_PORTA": str(PORTA)}),
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
