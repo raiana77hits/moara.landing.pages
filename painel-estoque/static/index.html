@@ -1273,7 +1273,7 @@ function desenharInicio(){
   $("#tiles-atencao").innerHTML = ATENCAO.map(([k, nome, tom]) =>
     `<button class="tile ${tom}" data-f="${k}"><span class="n">${num(f[k])}</span><span class="l">${nome}</span></button>`).join("");
   $("#lojas").innerHTML = LOJAS.map(([c, nome, ic]) => `<div class="loja">
-    <div><div class="nm">${svgi(ic)} ${nome}</div><div class="tx">à venda agora<br><small>${(() => { const m = (r.meta || {})[{nuvemshop:"nuvemshop_sync_em", ifood:"ifood_catalogo_em", "99food":"n99_catalogo_em"}[c]]; return m ? "lido em " + data(m) : "ainda não lido"; })()}</small></div></div>
+    <div><div class="nm">${svgi(ic)} ${nome}</div><div class="tx">à venda agora<br><small>${(() => { const m = (r.meta || {})[{nuvemshop:"nuvemshop_sync_em", ifood:"ifood_catalogo_em", "99food":"n99_catalogo_em"}[c]]; const it = (r.meta || {})[{ifood:"ifood_catalogo_itens", "99food":"n99_catalogo_itens"}[c]]; return m ? "lido em " + data(m) + (it ? "<br>" + esc(it) : "") : "ainda não lido"; })()}</small></div></div>
     <div class="big">${num(f["vendendo_" + c])}</div>
     <div class="loja-acoes"><button class="pri" data-f="vendendo_${c}">Ver à venda</button><button data-f="fora_${c}">Não está (${num(f["fora_" + c])})</button></div></div>`).join("");
   const be = (r.meta || {}).backup_extra, ab = $("#aviso-backup");
@@ -1961,7 +1961,7 @@ async function abrirIfood(){
         <a class="btn" href="/api/n99/revisar.csv?${q}">Lista para conferir</a></div></section>`;
   const sec99 = catalogo99 + regra99 + novo99 + resultado99;
   const secIf = `<section><b>1. Catálogo do iFood</b>
-      <p>${p.catalogo_lido ? `Catálogo lido em ${data(p.catalogo_em)}.` : "Ainda não li o catálogo do iFood."} Envie a planilha exportada do portal do iFood (a que tem as colunas <i>ean_do_produto</i> e <i>em_venda</i>): é dela que o painel sabe quais itens estão em <b>ruptura</b> e quais já existem lá.</p>
+      <p>${p.catalogo_lido ? `Catálogo lido em ${data(p.catalogo_em)}${(RESUMO && RESUMO.meta && RESUMO.meta.ifood_catalogo_itens) ? " · " + esc(RESUMO.meta.ifood_catalogo_itens) : ""}.` : "Ainda não li o catálogo do iFood."} Envie a planilha exportada do portal do iFood (a que tem as colunas <i>ean_do_produto</i> e <i>em_venda</i>): é dela que o painel sabe quais itens estão em <b>ruptura</b> e quais já existem lá.</p>
       <input type="file" id="if-cat" accept=".xlsx"><div id="if-cat-msg" role="status"></div></section>
     <section><b>2. Regra de preço</b>
       <p>Preço no iFood = preço do painel ÷ <input id="if-div" inputmode="decimal" value="${esc(ifd.divisor)}" style="width:70px;padding:6px;border:1px solid var(--line);border-radius:6px"> <button id="if-aplicar">Recalcular</button></p>

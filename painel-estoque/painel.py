@@ -3668,6 +3668,10 @@ def importar_ifood_catalogo(con, raw, quem="painel"):
     if ie is None or iv is None:
         raise ValueError("Não achei as colunas ean_do_produto e em_venda. É o catálogo exportado do portal do iFood?")
     g = lambda l, i: (l[i] if i is not None and i < len(l) else None)
+    if not any("".join(c for c in str(g(l, ie) or "") if c.isdigit()) for l in linhas[1:]):
+        raise ValueError("Esse arquivo do iFood está SEM PRODUTOS (só tem o cabeçalho). Nada foi alterado: "
+                         "o catálogo que o painel já tinha continua como estava. Exporte de novo no portal do iFood "
+                         "(Catálogo > Gestão de itens, sem filtro de status) e confira se o arquivo tem linhas antes de enviar.")
     con.execute("DELETE FROM ifood_catalogo")
     n = ruptura = em_venda = 0
     for l in linhas[1:]:
@@ -3682,6 +3686,8 @@ def importar_ifood_catalogo(con, raw, quem="painel"):
         ruptura += "Ruptura" in bloqueio
         em_venda += venda
     set_meta(con, "ifood_catalogo_em", agora())
+    _dts = [str(r[0])[:10] for r in con.execute("SELECT DISTINCT dt FROM ifood_catalogo WHERE dt<>''")]
+    set_meta(con, "ifood_catalogo_itens", f"{n} itens · {em_venda} à venda" + (f" · planilha de {max(_dts)[8:10]}/{max(_dts)[5:7]}" if _dts else ""))
     ligados = sincronizar_canal(con, "ifood")
     con.commit()
     return {"itens": n, "em_venda": em_venda, "ruptura": ruptura, "ligados_ao_painel": ligados}
@@ -3823,6 +3829,9 @@ def importar_n99_catalogo(con, raw, quem="painel"):
     cab = next((i for i, l in enumerate(linhas[:4]) if l and str(l[0] or "").upper().startswith("ID DO ITEM")), None)
     if cab is None or len(linhas[cab]) < 9:
         raise ValueError("Não achei as colunas da 99Food. Use “Baixar dados de todos os itens” no portal da 99.")
+    if not any(l and l[0] not in (None, "") and str(l[0]).strip() for l in linhas[cab + 1:]):
+        raise ValueError("Esse arquivo da 99Food está SEM PRODUTOS (só tem o aviso do topo ou o cabeçalho). Nada foi alterado: "
+                         "o catálogo que o painel já tinha continua como estava. Baixe de novo no portal da 99 e confira se o arquivo tem linhas.")
     _backup_classificacao_99(con)      # a classificação antiga vale ouro: salva antes de apagar
     con.execute("DELETE FROM n99_catalogo")
     g = lambda l, i: str(l[i]).strip() if i < len(l) and l[i] is not None else ""
@@ -3845,6 +3854,7 @@ def importar_n99_catalogo(con, raw, quem="painel"):
         n += 1
         ativos += qtd > 0 and g(l, 8).lower().startswith("dispon")
     set_meta(con, "n99_catalogo_em", agora())
+    set_meta(con, "n99_catalogo_itens", f"{n} itens · {ativos} ativos com estoque")
     ligados = sincronizar_canal(con, "99food")
     con.commit()
     return {"itens": n, "ativos_com_estoque": ativos, "ligados_ao_painel": ligados}
