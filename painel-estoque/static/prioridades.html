@@ -83,6 +83,8 @@ async function carregar(){
   const r=await fetch("/api/prioridades?"+qs);
   if(r.status===401){location="/login";return}
   const d=await r.json(); total=d.total||0;
+  let dbg=$("#dbg"); if(!dbg){dbg=document.createElement("p");dbg.id="dbg";dbg.className="mut";$("#chips").before(dbg)}
+  dbg.textContent="Diagnóstico: HTTP "+r.status+" · total da lista "+total+" · nesta página "+((d.itens||[]).length)+" · cores "+JSON.stringify(d.resumo||{})+" · pedido: "+qs;
   if(!d.periodo){$("#sub").textContent=d.aviso;$("#lista").innerHTML="";return}
   $("#sub").innerHTML=`Vendas de ${d.periodo[0]} a ${d.periodo[1]} (${d.dias} dias). ${d.para_contar||0} produtos que vendem bem e nunca foram contados: comece por eles. Estimativa é alerta, não contagem.`+(d.notas_sem_vinculo?` <b>${d.notas_sem_vinculo} itens de notas ainda sem vínculo com um produto:</b> enquanto não forem vinculados (Notas e vendas, "Itens das notas"), o painel não sabe que eles entraram.`:"");
   const fg=$("#f-grupo"),gv=fg.value; if(fg.options.length<=1||d.grupos.length>fg.options.length-1){fg.innerHTML='<option value="">Todos os grupos</option>'+(d.grupos||[]).map(g=>`<option>${esc(g)}</option>`).join("");fg.value=gv}
