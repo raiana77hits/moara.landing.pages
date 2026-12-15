@@ -3226,7 +3226,7 @@ def resumo(con):
              "GROUP BY c.id ORDER BY c.nome COLLATE NOCASE")] +
              [{"key": "cat:__sem", "nome": "Sem categoria", "n": um("SELECT COUNT(*) FROM produtos WHERE categoria_id IS NULL")}]
              ) if um("SELECT COUNT(*) FROM categorias_site") else [],
-         "meta": {x["chave"]: x["valor"] for x in con.execute("SELECT * FROM meta")},
+         "meta": meta_publica(con),
          "modo": MODO,
          "fotos_tiradas": um("SELECT COUNT(*) FROM fotos"),
          "importacoes": {"vendas": um("SELECT COUNT(*) FROM importacoes WHERE tipo='vendas'"),
@@ -5486,6 +5486,43 @@ def conferidos_recentes(con, limite=300):
 
 # ----------------------------------------------------------------------- login
 
+META_PUBLICA = frozenset({
+    "backup_extra", "backup_extra_detalhe", "backup_extra_em", "gestorz_importado_em", "ifood_catalogo_em",
+    "ifood_catalogo_itens", "n99_catalogo_em", "n99_catalogo_itens", "nuvemshop_sync_em", "painel_importado_em",
+    "pedidos_ate", "pedidos_lidos_em", "ifood_real_primeiro_ok"})
+_META_SENSIVEL = re.compile(r"segredo|token|senha|secret|chave|password|credencial", re.I)
+
+
+def meta_publica(con):
+    """O que a tela pode ver da tabela 'meta': só datas e contagens conhecidas (lista branca).
+    Nada com cara de segredo sai daqui, mesmo que alguém acrescente a chave à lista por engano."""
+    saida = {}
+    for x in con.execute("SELECT chave, valor FROM meta"):
+        k = x["chave"]
+        if (k in META_PUBLICA or (k.startswith("envio_") and k.endswith("_em"))) and not _META_SENSIVEL.search(k):
+            saida[k] = x["valor"]
+    return saida
+
+
+SEGREDO_VERSAO = "2"      # sobe quando a chave anterior pode ter vazado: força uma chave nova uma única vez
+
+
+def renovar_segredo_sessao(con):
+    """Gera uma chave nova de assinatura. Todas as sessões abertas caem e quem usa o painel entra de novo."""
+    set_meta(con, "segredo_sessao", secrets.token_hex(32))
+    set_meta(con, "segredo_sessao_v", SEGREDO_VERSAO)
+    con.commit()
+
+
+def garantir_segredo_renovado(con):
+    """Na primeira vez que esta versão sobe num banco, troca a chave antiga (que as versões anteriores expunham)."""
+    r = con.execute("SELECT valor FROM meta WHERE chave='segredo_sessao_v'").fetchone()
+    if not r or r["valor"] != SEGREDO_VERSAO:
+        renovar_segredo_sessao(con)
+        return True
+    return False
+
+
 def _segredo(con):
     r = con.execute("SELECT valor FROM meta WHERE chave='segredo_sessao'").fetchone()
     if r:
@@ -6664,7 +6701,12 @@ def manter_acordado():
 
 
 def servir(abrir=True):
-    conectar().close()
+    _c = conectar()
+    try:
+        if garantir_segredo_renovado(_c):
+            print("Chave de sessão renovada (medida de segurança): quem estava logado entra de novo uma vez.")
+    finally:
+        _c.close()
     threading.Thread(target=_rotina_backup, daemon=True).start()
     if MODO == "real":
         threading.Thread(target=_rotina_pedidos, daemon=True).start()
@@ -6707,6 +6749,14 @@ def main(argv):
     cmd = argv[1]
     if cmd == "definir-senha":
         return definir_senha()
+    if cmd == "renovar-sessao":
+        con = conectar()
+        try:
+            renovar_segredo_sessao(con)
+        finally:
+            con.close()
+        print("Chave de sessão renovada. Todo mundo precisa entrar de novo.")
+        return 0
     if cmd == "servir":
         return servir(abrir="--sem-navegador" not in argv)
     con = conectar()
