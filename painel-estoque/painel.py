@@ -143,18 +143,121 @@ def _exigir_ambiente_de_teste():
                              f"ou na pasta temporária (era: {caminho}). Banco e credenciais de produção não são carregados.")
 
 
+SENHA_FICTICIA = "senha-ficticia-de-teste"     # única senha aceita no login do ambiente de teste
+_CHAVE_DE_CREDENCIAL = re.compile(r"token|secret|segredo|senha|password|client_id|app_id|merchant|shop_id|loja|usuario|login|api_?key|chave", re.I)
+
+
+class ConfigNaoFicticia(RuntimeError):
+    """O config do modo teste tem algo que não parece fictício."""
+
+
+def _hash_confere(h, senha):
+    try:
+        _, sal, resumo = str(h).split("$")
+        calc = hashlib.pbkdf2_hmac("sha256", str(senha).encode(), bytes.fromhex(sal), 300_000).hex()
+        return hmac.compare_digest(calc, resumo)
+    except ValueError:
+        return False
+
+
+def credenciais_nao_ficticias(cfg):
+    """Nomes (NUNCA os valores) das chaves do config que não são fictícias. Fictício = começa com 'ficticio'.
+    A senha do painel só vale como fictícia se for exatamente a SENHA_FICTICIA. Pasta de backup externo não é permitida."""
+    ruins = []
+    for k, v in (cfg or {}).items():
+        if k == "ambiente":
+            continue
+        if k == "senha_hash":
+            if v and not _hash_confere(v, SENHA_FICTICIA):
+                ruins.append(k)
+        elif k == "pasta_backup_extra":
+            if str(v or "").strip():
+                ruins.append(k)
+        elif _CHAVE_DE_CREDENCIAL.search(k):
+            if v in (None, "", False):
+                continue
+            if not (isinstance(v, str) and v.strip().lower().startswith("ficticio")):
+                ruins.append(k)
+    return sorted(ruins)
+
+
+def _validar_config_ficticio(cfg):
+    if MODO != "teste":
+        return
+    if (cfg or {}).get("ambiente") != "ficticio":
+        raise ConfigNaoFicticia("MODO TESTE recusado: o config precisa ter \"ambiente\": \"ficticio\" (só dados e "
+                                "credenciais fictícios). O config.json de produção nunca é carregado no teste.")
+    ruins = credenciais_nao_ficticias(cfg)
+    if ruins:
+        raise ConfigNaoFicticia("MODO TESTE recusado: estas chaves do config não são fictícias: " + ", ".join(ruins) +
+                                ". No teste só valem valores que começam com 'ficticio' (os valores não são exibidos).")
+
+
 def _exigir_config_ficticio():
-    """Config de teste precisa ter a marca "ambiente": "ficticio". O config.json de verdade não tem, então é recusado."""
+    """Na partida: config de teste precisa ser fictício de ponta a ponta. Sem arquivo, tudo bem (sem credenciais)."""
     if MODO != "teste" or not os.path.exists(CONFIG_PATH):
         return
     try:
         with open(CONFIG_PATH, encoding="utf-8") as f:
-            marca = json.load(f).get("ambiente")
+            cfg = json.load(f)
     except (OSError, ValueError):
-        marca = None
-    if marca != "ficticio":
-        raise SystemExit("MODO TESTE recusado: o config precisa ter \"ambiente\": \"ficticio\" (só dados e credenciais "
-                         "fictícios). O config.json de produção nunca é carregado no teste.")
+        cfg = {}
+    try:
+        _validar_config_ficticio(cfg)
+    except ConfigNaoFicticia as e:
+        raise SystemExit(str(e))
+
+
+class BloqueioEscrita(Exception):
+    """No modo teste, tentativa de gravar (ou ler config de produção) fora da pasta de teste."""
+
+
+def _instalar_trava_de_escrita():
+    """No modo teste NADA é gravado fora da pasta do banco/config fictícios: backups, fotos, exportações, pasta de
+    backup externo herdada, tudo. Vale para qualquer trecho do código, não só para as funções de backup."""
+    import builtins
+    import shutil as _sh
+    raizes = {os.path.realpath(os.path.dirname(os.path.abspath(DB_PATH))),
+              os.path.realpath(os.path.dirname(os.path.abspath(CONFIG_PATH)))}
+
+    def dentro(p):
+        try:
+            r = os.path.realpath(os.fsdecode(p))
+        except TypeError:
+            return True                              # número de arquivo já aberto, não é caminho
+        return any(r == x or r.startswith(x + os.sep) for x in raizes)
+
+    def checa(*caminhos):
+        for p in caminhos:
+            if not dentro(p):
+                raise BloqueioEscrita("BLOQUEADO: o modo teste só grava dentro da pasta de dados fictícios "
+                                      f"(tentativa em '{os.path.basename(os.fsdecode(p)) or p}'). Nada foi gravado.")
+
+    _open = builtins.open
+
+    def aberto(file, mode="r", *a, **k):
+        if isinstance(file, (str, bytes, os.PathLike)):
+            if any(c in mode for c in "wax+"):
+                checa(file)
+            elif os.path.basename(os.fsdecode(file)) == "config.json" and not dentro(file):
+                raise BloqueioEscrita("BLOQUEADO: o modo teste não lê config.json de fora da pasta de teste.")
+        return _open(file, mode, *a, **k)
+    builtins.open = aberto
+
+    def guardado(orig, so_destino=False):
+        def f(src, *resto, **k):
+            if so_destino and resto:
+                checa(resto[0])
+            elif not so_destino:
+                checa(src, *(resto[:1] if resto and isinstance(resto[0], (str, bytes, os.PathLike)) else ()))
+            return orig(src, *resto, **k)
+        return f
+    for nome in ("makedirs", "mkdir", "remove", "unlink", "rmdir", "replace", "rename"):
+        setattr(os, nome, guardado(getattr(os, nome)))
+    for nome in ("copy", "copy2", "copyfile", "copytree"):
+        setattr(_sh, nome, guardado(getattr(_sh, nome), so_destino=True))
+    _sh.move = guardado(_sh.move)
+    _sh.rmtree = guardado(_sh.rmtree)
 
 
 def _exigir_banco_ficticio(caminho):
@@ -188,6 +291,8 @@ def _marcar_banco_ficticio(con):
 
 _exigir_ambiente_de_teste()
 _exigir_config_ficticio()
+if MODO == "teste":
+    _instalar_trava_de_escrita()
 VERSAO_SERVIDOR = "21"     # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = ("nuvemshop", "ifood", "99food")
@@ -551,6 +656,7 @@ def carregar_config():
     if os.path.exists(CONFIG_PATH):
         with open(CONFIG_PATH, encoding="utf-8") as f:
             cfg = json.load(f)
+    _validar_config_ficticio(cfg)
     return {
         "senha": _env("PAINEL_SENHA") or cfg.get("senha", ""),
         "senha_hash": cfg.get("senha_hash", ""),
@@ -558,7 +664,7 @@ def carregar_config():
         "loja": _env("NUVEMSHOP_STORE_ID") or str(cfg.get("nuvemshop_loja", "")),
         "agente": _env("NUVEMSHOP_USER_AGENT")
         or cfg.get("nuvemshop_user_agent", "Painel de Estoque"),
-        "pasta_backup_extra": _env("PAINEL_BACKUP_EXTRA") or str(cfg.get("pasta_backup_extra", "") or ""),
+        "pasta_backup_extra": "" if MODO == "teste" else (_env("PAINEL_BACKUP_EXTRA") or str(cfg.get("pasta_backup_extra", "") or "")),
     }
 
 
@@ -745,12 +851,7 @@ def conectar_nuvemshop(token, loja):
         with open(CONFIG_PATH, encoding="utf-8") as f:
             dados = json.load(f)
     dados["nuvemshop_token"], dados["nuvemshop_loja"] = token, loja
-    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(dados, f, indent=2, ensure_ascii=False)
-    try:
-        os.chmod(CONFIG_PATH, 0o600)
-    except OSError:
-        pass
+    _gravar_config(dados)
     return {"loja": _texto(info.get("name")) or "loja conectada"}
 
 
@@ -764,8 +865,26 @@ _IFOOD_TOKEN = {}
 def _ler_config_bruto():
     if os.path.exists(CONFIG_PATH):
         with open(CONFIG_PATH, encoding="utf-8") as f:
-            return json.load(f)
+            cfg = json.load(f)
+        _validar_config_ficticio(cfg)
+        return cfg
     return {}
+
+
+def _gravar_config(dados):
+    """Única porta de escrita do config.json. No teste, só aceita credenciais fictícias."""
+    if MODO == "teste":
+        dados = dict(dados, ambiente="ficticio")
+        ruins = credenciais_nao_ficticias(dados)
+        if ruins:
+            raise ValueError("MODO TESTE: só credenciais fictícias (começando com 'ficticio') podem ser gravadas. "
+                             "Chaves recusadas: " + ", ".join(ruins))
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(dados, f, indent=2, ensure_ascii=False)
+    try:
+        os.chmod(CONFIG_PATH, 0o600)
+    except OSError:
+        pass
 
 
 def ifood_config(ambiente):
@@ -862,12 +981,7 @@ def conectar_ifood(d):
         if v:
             dados[pre + campo] = v
     dados["ifood_ambiente"] = amb
-    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(dados, f, indent=2, ensure_ascii=False)
-    try:
-        os.chmod(CONFIG_PATH, 0o600)
-    except OSError:
-        pass
+    _gravar_config(dados)
     _IFOOD_TOKEN.pop(amb, None)
     return testar_ifood(amb)
 
@@ -5638,8 +5752,7 @@ def definir_senha():
             cfg = json.load(f)
     cfg.pop("senha", None)
     cfg["senha_hash"] = gerar_hash(a)
-    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, indent=2, ensure_ascii=False)
+    _gravar_config(cfg)
     print("Senha gravada. Feche e abra o painel de novo para valer.")
 
 

@@ -12,7 +12,7 @@ import urllib.request
 
 from _util import RAIZ, ambiente, cenario, rodar
 
-SENHA = "senha-de-teste-123"
+SENHA = "senha-ficticia-de-teste"
 PORTA = 18978
 ROTAS_GET = ["/api/resumo", "/api/produtos", "/api/central", "/api/importacoes", "/api/fila", "/api/tarefa",
              "/api/ifood-api/estado", "/api/n99-api/estado", "/api/categorias", "/api/prioridades",

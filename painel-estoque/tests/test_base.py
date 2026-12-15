@@ -83,10 +83,10 @@ class Login(unittest.TestCase):
     def test_senha_certa_entra_errada_nao_e_limite_de_tentativas(self):
         cod = """
 import json
-cfg = json.load(open(P.CONFIG_PATH)); cfg["senha_hash"] = P.gerar_hash("senha-de-teste-123")
+cfg = json.load(open(P.CONFIG_PATH)); cfg["senha_hash"] = P.gerar_hash("senha-ficticia-de-teste")
 json.dump(cfg, open(P.CONFIG_PATH, "w"))
 con = P.conectar()
-print("entrou" if P.tentar_login(con, "1.1.1.1", "senha-de-teste-123") else "?")
+print("entrou" if P.tentar_login(con, "1.1.1.1", "senha-ficticia-de-teste") else "?")
 res = []
 for i in range(7):
     try:
@@ -95,7 +95,7 @@ for i in range(7):
         res.append(str(e)[:12])
 print(res)
 try:
-    P.tentar_login(con, "2.2.2.2", "senha-de-teste-123"); print("ENTROU_MESMO_BLOQUEADO")
+    P.tentar_login(con, "2.2.2.2", "senha-ficticia-de-teste"); print("ENTROU_MESMO_BLOQUEADO")
 except PermissionError:
     print("bloqueado-pelo-limite")
 """

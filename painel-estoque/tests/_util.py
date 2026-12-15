@@ -7,15 +7,16 @@ import sys
 import tempfile
 import threading
 
+SENHA_FICTICIA = "senha-ficticia-de-teste"
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOKEN_CONFIG = "TOKEN_FICTICIO_DO_CONFIG"
+TOKEN_CONFIG = "ficticio-token-do-config"
 TOKEN_AMBIENTE = "TOKEN_FICTICIO_DO_AMBIENTE"
 # Credenciais com cara de reais, só para provar que o bloqueio vale MESMO com elas configuradas.
 CONFIG_COM_CREDENCIAIS = {
-    "nuvemshop_loja": "1234567", "nuvemshop_token": TOKEN_CONFIG,
-    "ifood_client_id": "id-ficticio", "ifood_client_secret": "segredo-ficticio", "ifood_merchant_id": "loja-ficticia",
-    "ifood_teste_client_id": "id-t", "ifood_teste_client_secret": "segredo-t",
-    "n99_app_id": "app-ficticio", "n99_app_secret": "segredo-99",
+    "nuvemshop_loja": "ficticio-1234567", "nuvemshop_token": TOKEN_CONFIG,
+    "ifood_client_id": "ficticio-id", "ifood_client_secret": "ficticio-segredo", "ifood_merchant_id": "ficticio-loja",
+    "ifood_teste_client_id": "ficticio-id-t", "ifood_teste_client_secret": "ficticio-segredo-t",
+    "n99_app_id": "ficticio-app", "n99_app_secret": "ficticio-segredo-99",
 }
 
 
