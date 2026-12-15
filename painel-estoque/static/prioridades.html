@@ -20,6 +20,7 @@
   .chip{border:1px solid var(--bd);background:var(--card);border-radius:999px;padding:7px 14px;cursor:pointer;font:inherit;color:inherit}
   .chip.on{border-color:var(--az);background:var(--azs);color:var(--az);font-weight:700}
   .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  select{padding:10px 12px;border:1px solid var(--bd);border-radius:6px;background:var(--card);color:inherit;font:inherit}
   input{flex:1;min-width:180px;padding:10px 12px;border:1px solid var(--bd);border-radius:6px;background:var(--card);color:inherit;font:inherit}
   input:focus-visible,button:focus-visible,.btn:focus-visible{outline:3px solid var(--az);outline-offset:2px}
   .btn{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border:1px solid var(--bd);border-radius:6px;background:var(--card);text-decoration:none;font:600 14px/1.2 inherit;font-family:inherit;cursor:pointer;color:var(--tx)}
@@ -52,13 +53,20 @@
   <h1>Prioridades: o que contar e comprar</h1>
   <p class="mut" id="sub">Carregando…</p>
   <div class="cards" id="central"></div>
+  <div class="chips" id="abas"><button class="chip on" data-m="comprar">Prioridade para comprar</button><button class="chip" data-m="vendidos">Mais vendidos (prioridade de venda)</button></div>
   <div class="chips" id="chips"></div>
+  <div class="bar" id="filtros">
+    <select id="f-classe" aria-label="Curva ABC"><option value="">Todas as curvas (ABC)</option><option value="A">Curva A (vendem mais)</option><option value="B">Curva B</option><option value="C">Curva C</option></select>
+    <select id="f-grupo" aria-label="Grupo"><option value="">Todos os grupos</option></select>
+    <select id="f-site" aria-label="Site"><option value="">Site: todos</option><option value="sim">Já está no site</option><option value="nao">Falta no site</option></select>
+    <select id="f-cont" aria-label="Contagem"><option value="">Contagem: todos</option><option value="nunca">Nunca contados</option><option value="contado">Já contados</option></select>
+  </div>
   <div class="bar">
     <input id="q" type="search" placeholder="Buscar por nome ou SKU">
     <a class="btn" id="csv" href="/api/prioridades.csv"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> Baixar (CSV)</a>
   </div>
   <div class="tabela"><table>
-    <thead><tr><th>Produto</th><th>Motivo</th><th class="n">Estoque</th><th class="n">Vende/dia</th>
+    <thead id="cab"><tr><th>Produto</th><th>Motivo</th><th class="n">Estoque</th><th class="n">Vende/dia</th>
     <th class="n">Cobertura</th><th class="n">Entrou (60 d)</th><th>Site</th><th class="n">Comprar (30 d)</th><th class="n">Vendas R$</th></tr></thead>
     <tbody id="lista"></tbody>
   </table></div>
@@ -66,18 +74,32 @@
 </main>
 <script>
 const NOMES={vermelho:"Provável falta",amarelo:"Conferir / comprar",verde:"Sem alerta",cinza:"Parado"};
-let cor="",pagina=1,total=0;
+let cor="",pagina=1,total=0,modo="comprar";
 const $=s=>document.querySelector(s);
 const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt=v=>v==null?"—":String(v).replace(".",",");
 async function carregar(){
-  const r=await fetch(`/api/prioridades?cor=${cor}&q=${encodeURIComponent($("#q").value)}&pagina=${pagina}`);
+  const qs=new URLSearchParams({cor:modo==="vendidos"?"":cor,q:$("#q").value,pagina,modo,classe:$("#f-classe").value,grupo:$("#f-grupo").value,site:$("#f-site").value,contagem:$("#f-cont").value});
+  const r=await fetch("/api/prioridades?"+qs);
   if(r.status===401){location="/login";return}
   const d=await r.json(); total=d.total||0;
   if(!d.periodo){$("#sub").textContent=d.aviso;$("#lista").innerHTML="";return}
   $("#sub").innerHTML=`Vendas de ${d.periodo[0]} a ${d.periodo[1]} (${d.dias} dias). ${d.para_contar||0} produtos que vendem bem e nunca foram contados: comece por eles. Estimativa é alerta, não contagem.`+(d.notas_sem_vinculo?` <b>${d.notas_sem_vinculo} itens de notas ainda sem vínculo com um produto:</b> enquanto não forem vinculados (Notas e vendas, "Itens das notas"), o painel não sabe que eles entraram.`:"");
+  const fg=$("#f-grupo"),gv=fg.value; if(fg.options.length<=1||d.grupos.length>fg.options.length-1){fg.innerHTML='<option value="">Todos os grupos</option>'+(d.grupos||[]).map(g=>`<option>${esc(g)}</option>`).join("");fg.value=gv}
+  $("#chips").style.display=modo==="vendidos"?"none":"";
+  $("#abas").querySelectorAll(".chip").forEach(b=>b.classList.toggle("on",b.dataset.m===modo));
   const cs=[["","Todos"],...Object.keys(NOMES).map(k=>[k,`${NOMES[k]} (${d.resumo[k]||0})`])];
   $("#chips").innerHTML=cs.map(([k,t])=>`<button class="chip ${k===cor?"on":""}" data-k="${k}">${k?`<span class="dot ${k}"></span>`:""}${t}</button>`).join("");
+  if(modo==="vendidos"){
+    $("#cab").innerHTML='<tr><th class="n">#</th><th>Produto</th><th>Situação</th><th class="n">Vendeu (qtd)</th><th class="n">Vende/dia</th><th class="n">Estoque</th><th class="n">Vendas R$</th><th>Site</th></tr>';
+    $("#lista").innerHTML=d.itens.map(i=>`<tr><td class="n"><b>${i.posicao}</b></td>
+    <td>${esc(i.nome)}<span class="tag">${i.classe}</span>${i.contar?'<span class="tag">contar</span>':""}${i.peso?'<span class="tag">por kg</span>':""}<div class="mut">${esc(i.sku||"")}</div></td>
+    <td><span class="dot ${i.cor}"></span>${NOMES[i.cor]}<div class="mut">${esc(i.motivo)}</div></td>
+    <td class="n">${fmt(i.vendas_qtd)}</td><td class="n">${fmt(i.por_dia)}</td>
+    <td class="n">${fmt(i.estimado??i.estoque)}${i.estimado!=null?'<div class="mut">estimado</div>':i.estoque!=null?'<div class="mut">contado</div>':'<div class="mut">não contado</div>'}</td>
+    <td class="n">${fmt(i.vendas_valor)}</td><td>${i.nuvemshop?"✓":'<span class="tag">falta cadastrar</span>'}</td></tr>`).join("");
+  } else {
+  $("#cab").innerHTML='<tr><th>Produto</th><th>Motivo</th><th class="n">Estoque</th><th class="n">Vende/dia</th><th class="n">Cobertura</th><th class="n">Entrou (60 d)</th><th>Site</th><th class="n">Comprar (30 d)</th><th class="n">Vendas R$</th></tr>';
   $("#lista").innerHTML=d.itens.map(i=>`<tr>
     <td><span class="dot ${i.cor}"></span>${esc(i.nome)}<span class="tag">${i.classe}</span>${i.contar?'<span class="tag">contar</span>':""}${i.peso?'<span class="tag">por kg</span>':""}<div class="mut">${esc(i.sku||"")}</div></td>
     <td>${esc(i.motivo)}</td>
@@ -86,10 +108,13 @@ async function carregar(){
     <td class="n">${i.entrada_60d?fmt(i.entrada_60d)+' un<div class="mut">'+esc(i.ultima_entrada||"")+'</div>':"—"}</td>
     <td>${i.nuvemshop?"✓":'<span class="tag">falta cadastrar</span>'}</td>
     <td class="n">${i.comprar_30d==null?"—":i.comprar_30d}</td><td class="n">${fmt(i.vendas_valor)}</td></tr>`).join("");
+  }
   const pgs=Math.max(1,Math.ceil(total/50));$("#pg").textContent=`${pagina} de ${pgs}`;
   $("#ant").disabled=pagina<=1;$("#prox").disabled=pagina>=pgs;
   $("#csv").href="/api/prioridades.csv?cor="+cor;
 }
+$("#abas").onclick=e=>{const b=e.target.closest(".chip");if(b){modo=b.dataset.m;pagina=1;carregar()}};
+["#f-classe","#f-grupo","#f-site","#f-cont"].forEach(s=>$(s).onchange=()=>{pagina=1;carregar()});
 $("#chips").onclick=e=>{const b=e.target.closest(".chip");if(b){cor=b.dataset.k;pagina=1;carregar()}};
 let t;$("#q").oninput=()=>{clearTimeout(t);t=setTimeout(()=>{pagina=1;carregar()},300)};
 $("#ant").onclick=()=>{pagina--;carregar()};$("#prox").onclick=()=>{pagina++;carregar()};

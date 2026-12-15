@@ -4787,7 +4787,7 @@ def movimento_produto(con, pid):
     return {"contagem_em": dia, "entradas": entradas, "vendas": vendas, "site": site}
 
 
-def prioridades(con, cor="", q="", pagina=1, por_pagina=50, tudo=False):
+def prioridades(con, cor="", q="", pagina=1, por_pagina=50, tudo=False, modo="comprar", classe="", grupo="", site="", contagem="", venda_min=0):
     """Semáforo de risco por produto, só com dados (sem contar prateleira):
     curva ABC das vendas, estoque estimado/oficial, cobertura em dias e última compra.
     vermelho = provável falta | amarelo = conferir/comprar | verde = ok | cinza = parado."""
@@ -4823,7 +4823,7 @@ def prioridades(con, cor="", q="", pagina=1, por_pagina=50, tudo=False):
         "WHERE d.cnpj IS NULL)").fetchone()[0]
     itens = []
     for p in con.execute("SELECT id, sku, gz_codigo, ean, nome, grupo, estoque, estimado, est_aviso, conferido_em, "
-                         "ultima_compra, situacao FROM produtos WHERE ativo IS NOT 0"):
+                         "ultima_compra, situacao FROM produtos WHERE ativo IS NOT 0 AND COALESCE(arquivado,0)=0"):
         if (p["nome"] or "").strip().upper() in ("DIVERSOS", "ENTREGA"):
             continue          # lançamentos genéricos do caixa, não são produtos
         cod = str(p["gz_codigo"] or "")
@@ -4878,13 +4878,34 @@ def prioridades(con, cor="", q="", pagina=1, por_pagina=50, tudo=False):
     if q:
         qq = _sem_acento(q).upper()
         itens = [i for i in itens if qq in _sem_acento(i["nome"] or "").upper() or qq in str(i["sku"] or "")]
-    itens.sort(key=lambda i: (ordem[i["cor"]], -i["vendas_valor"]))
+    grupos = sorted({i["grupo"] for i in itens if i["grupo"]})
+    if classe:
+        itens = [i for i in itens if i["classe"] == classe]
+    if grupo:
+        itens = [i for i in itens if i["grupo"] == grupo]
+    if site == "sim":
+        itens = [i for i in itens if i["nuvemshop"]]
+    elif site == "nao":
+        itens = [i for i in itens if not i["nuvemshop"]]
+    if contagem == "nunca":
+        itens = [i for i in itens if i["estoque"] is None]
+    elif contagem == "contado":
+        itens = [i for i in itens if i["estoque"] is not None]
+    if venda_min:
+        itens = [i for i in itens if i["vendas_valor"] >= venda_min]
+    if modo == "vendidos":          # ranking de vendas: separado da lista de compra
+        itens = [i for i in itens if i["vendas_valor"] > 0]
+        itens.sort(key=lambda i: -i["vendas_valor"])
+        for n, i in enumerate(itens, 1):
+            i["posicao"] = n
+    else:
+        itens.sort(key=lambda i: (ordem[i["cor"]], -i["vendas_valor"]))
     fila = sum(1 for i in itens if i["contar"])
     total = len(itens)
     if not tudo:
         itens = itens[(pagina - 1) * por_pagina: pagina * por_pagina]
     return {"periodo": [per["i"], per["f"]], "dias": dias, "resumo": dict(resumo), "total": total,
-            "para_contar": fila, "itens": itens, "notas_sem_vinculo": sem_vinculo}
+            "para_contar": fila, "itens": itens, "notas_sem_vinculo": sem_vinculo, "grupos": grupos}
 
 
 _PACOTE = re.compile(r"\b(?:CX|FD|PCT|DP|CT|PC)[- ]?(\d{1,4})\s*UN")
@@ -5960,7 +5981,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(auto_vincular_notas(con, False))
             if u.path == "/api/prioridades":
                 return self._json(prioridades(con, qs.get("cor", ""), qs.get("q", ""),
-                                              max(1, int(qs.get("pagina", 1))), 50))
+                                              max(1, int(qs.get("pagina", 1))), int(qs.get("por", 50)) if qs.get("por", "50").isdigit() and int(qs.get("por", 50)) <= 200 else 50,
+                                              modo="vendidos" if qs.get("modo") == "vendidos" else "comprar",
+                                              classe=qs.get("classe", ""), grupo=qs.get("grupo", ""),
+                                              site=qs.get("site", ""), contagem=qs.get("contagem", "")))
             if u.path == "/api/prioridades.csv":
                 corpo = prioridades_csv(con, qs.get("cor", "")).encode("utf-8")
                 self.send_response(200)
