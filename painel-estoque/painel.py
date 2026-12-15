@@ -55,7 +55,7 @@ STATIC = os.path.join(BASE, "static")
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or "8765")
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "20"     # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "21"     # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = ("nuvemshop", "ifood", "99food")
 
@@ -873,6 +873,54 @@ def _estoque_para_ifood(p):
     else:
         base = est if est is not None else cont
     return None if base is None else max(0, int(math.floor(base)))
+
+
+def _ean_real(p):
+    e = str(p["ean_norm"] or "")
+    return e.isdigit() and len(e) in (8, 12, 13, 14) and not e.startswith("200")
+
+
+def regra_venda(p, tem_foto):
+    """REGRA ÚNICA: o que deve estar À VENDA em todos os apps (Nuvemshop, iFood, 99Food, Gestor Z).
+    Só produto CONTADO À MÃO, com estoque maior que zero, preço e nome; fora os marcados 'não vende mais'.
+    Devolve (deve, bloqueios, avisos, quantidade). Bloqueio = impede de vender; aviso = pode ir, mas falta algo."""
+    bl, av = [], []
+    if p["arquivado"]:
+        return False, ["marcado como 'não vende mais'"], [], 0
+    if p["ativo"] == 0:
+        bl.append("inativo no Gestor Z")
+    if p["estoque"] is None:
+        bl.append("não foi contado à mão")
+    qtd = _estoque_para_ifood(p)
+    if p["estoque"] is not None and not (qtd and qtd > 0):
+        bl.append("estoque zero")
+    pe = preco_efetivo(p)
+    if not (pe and pe > 0):
+        bl.append("sem preço")
+    if not (p["nome"] or "").strip():
+        bl.append("sem nome")
+    if not tem_foto:
+        av.append("sem foto")
+    if not _ean_real(p):
+        av.append("sem código de barras real (iFood e 99Food exigem)")
+    return (not bl), bl, av, qtd or 0
+
+
+def regra_geral(con):
+    """Aplica a regra a todos os produtos. Só leitura."""
+    fotos = {r[0] for r in con.execute("SELECT produto_id FROM fotos")}
+    deve, bloq, r_bloq, r_av = [], [], collections.Counter(), collections.Counter()
+    for p in con.execute("SELECT * FROM produtos"):
+        ok, bl, av, qtd = regra_venda(p, bool(p["foto_url"]) or p["id"] in fotos)
+        if ok:
+            deve.append(p["id"])
+            for a in av:
+                r_av[a] += 1
+        elif p["estoque"] is not None and not p["arquivado"]:
+            bloq.append(p["id"])          # contado, mas algo impede de vender
+            for b in bl:
+                r_bloq[b] += 1
+    return {"deve": deve, "contado_bloqueado": bloq, "bloqueios": dict(r_bloq), "avisos": dict(r_av)}
 
 
 def motivos_ifood(p, cat, divisor=0.70):
@@ -3012,8 +3060,11 @@ for _c in CANAIS:
                                  f"AND c.canal='{_c}' AND c.vendendo=1)")
 
 
-def _where(q, filtro, grupo):
+def _where(q, filtro, grupo, con=None):
     conds, args = [FILTROS.get(filtro, "1=1")], []
+    if filtro in ("deve_vender", "contado_bloqueado") and con is not None:
+        ids = regra_geral(con)["deve" if filtro == "deve_vender" else "contado_bloqueado"]
+        conds = ["p.id IN (" + ",".join(str(int(i)) for i in ids) + ")"] if ids else ["0"]
     if filtro != "arquivados":          # "não vende mais" some das listas, a não ser que se peça
         conds.append("COALESCE(p.arquivado,0) = 0")
     for termo in (q or "").split():
@@ -3057,7 +3108,7 @@ def _anexar_fotos(con, itens):
 
 
 def listar(con, q="", filtro="todos", grupo="", pagina=1, por_pagina=50):
-    where, args = _where(q, filtro, grupo)
+    where, args = _where(q, filtro, grupo, con=con)
     total = con.execute(f"SELECT COUNT(*) FROM produtos p WHERE {where}", args).fetchone()[0]
     linhas = [dict(r) for r in con.execute(
         f"SELECT p.* FROM produtos p WHERE {where} ORDER BY p.nome COLLATE NOCASE "
@@ -3075,6 +3126,7 @@ def resumo(con):
          "filtros": {k: um(f"SELECT COUNT(*) FROM produtos p WHERE ({v})"
                            + ("" if k == "arquivados" else " AND COALESCE(p.arquivado,0)=0"))
                      for k, v in FILTROS.items()},
+         "regra": (lambda g: {"deve_vender": len(g["deve"]), "contado_bloqueado": len(g["contado_bloqueado"])})(regra_geral(con)),
          "grupos": [x[0] for x in con.execute(
              "SELECT DISTINCT grupo FROM produtos WHERE grupo<>'' ORDER BY grupo")],
          "grupos_n": [{"grupo": x[0], "n": x[1]} for x in con.execute(
@@ -3104,6 +3156,7 @@ def resumo(con):
          "nuvemshop_configurada": bool(carregar_config()["token"]),
          "pedidos": {"lidos_em": (con.execute("SELECT valor FROM meta WHERE chave='pedidos_lidos_em'").fetchone() or [None])[0],
                      "total": um("SELECT COUNT(*) FROM pedidos_site")}}
+    r["filtros"].update(r["regra"])
     return r
 
 
@@ -3113,7 +3166,7 @@ def arquivar_produtos(con, d, quem):
     if d.get("ids"):
         ids = [int(i) for i in d["ids"]]
     else:
-        where, args = _where(d.get("q", ""), d.get("filtro", "todos"), d.get("grupo", ""))
+        where, args = _where(d.get("q", ""), d.get("filtro", "todos"), d.get("grupo", ""), con=con)
         ids = [r[0] for r in con.execute(f"SELECT p.id FROM produtos p WHERE {where}", args)]
     if len(ids) > 1000:
         raise ValueError("Por segurança, no máximo 1000 por vez. Refine o filtro.")
@@ -5586,7 +5639,7 @@ def planilha_gestorz(con, filtro="sem_gestorz", q="", limite=0, so_ean=False):
     """Planilha no modelo de importação do Gestor Z com os produtos que ainda não estão lá. Não altera nada."""
     if filtro not in FILTROS:
         filtro = "sem_gestorz"
-    where, args = _where(q, filtro, "")
+    where, args = _where(q, filtro, "", con=con)
     cab = ["CODIGO", "GTIN", "DESCRICAO", "CUSTO", "MARGEM", "VENDA", "UN", "NCM", "CEST", "REDUCAO_BASE", "",
            "GRUPO", "SUBGRUPO", "PESO", "FRACIONAR", "ENVIAR_PARA_BALANCA", "DIAS_DE_VALIDADE", "COD_GRUPO_TRIBUTARIO"]
     linhas = []
@@ -5690,7 +5743,7 @@ def exportar_xlsx(con, modulo, q, filtro, grupo):
                             ["Data e hora", "Produto", "Código de barras", "SKU", "Quantidade contada", "Origem / quem contou"],
                             linhas, ["t", "t", "t", "t", "n", "t"], [18, 46, 20, 16, 14, 24])
         return nome, dados
-    where, args = _where(q, filtro, grupo)
+    where, args = _where(q, filtro, grupo, con=con)
     lin = con.execute(f"SELECT p.* FROM produtos p WHERE {where} ORDER BY p.nome COLLATE NOCASE", args).fetchall()
     ids = [x["id"] for x in lin]
     canais = {}
@@ -5789,7 +5842,7 @@ def zip_fotos_periodo(con, periodo):
 
 
 def exportar_csv(con, q, filtro, grupo):
-    where, args = _where(q, filtro, grupo)
+    where, args = _where(q, filtro, grupo, con=con)
     saida = io.StringIO()
     w = csv.writer(saida, delimiter=";")
     w.writerow(["sku", "codigo_gestorz", "codigo_de_barras", "produto", "grupo", "categoria_site", "preco",
@@ -5917,6 +5970,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._arquivo("index.html", "text/html; charset=utf-8")
             if u.path == "/conferir":
                 return self._arquivo("conferir.html", "text/html; charset=utf-8")
+            if u.path == "/api/venda/regra":
+                g = regra_geral(con)
+                return self._json({"deve_vender": len(g["deve"]), "contado_bloqueado": len(g["contado_bloqueado"]),
+                                   "bloqueios": g["bloqueios"], "avisos": g["avisos"]})
             if u.path == "/api/resumo":
                 return self._json(resumo(con))
             if u.path == "/api/produtos":
