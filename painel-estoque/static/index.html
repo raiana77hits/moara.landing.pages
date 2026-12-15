@@ -1152,7 +1152,7 @@ async function carregarProblemas(){
   $("#pb-filtrar").innerHTML = filtrarHTML(PROBLEMAS_F, PB.filtro);
   const r = await api("/api/produtos?" + new URLSearchParams({q:PB.q, filtro:PB.filtro, pagina:PB.pagina}));
   PB.total = r.total;
-  $("#pb-linhas").innerHTML = r.itens.map(p => `<tr class="clic" data-id="${p.id}"><td><label class="sel-lin" title="Marcar"><input type="checkbox" class="sel-ck" ${est.selTodos || (est.sel && est.sel.has(p.id)) ? "checked" : ""}></label> ${esc(p.nome)}<span class="meta">${esc(p.ean || "sem código de barras")}${p.sku ? " · SKU " + esc(p.sku) : ""}</span></td>
+  $("#pb-linhas").innerHTML = r.itens.map(p => `<tr class="clic" data-id="${p.id}"><td>${esc(p.nome)}<span class="meta">${esc(p.ean || "sem código de barras")}${p.sku ? " · SKU " + esc(p.sku) : ""}</span></td>
     <td>${esc(rotuloProblema(p))}</td><td class="n">${p.estoque ?? "—"}</td><td>${canal(p.canais,"nuvemshop",p.id)}</td><td>${canal(p.canais,"ifood",p.id)}</td><td>${canal(p.canais,"99food",p.id)}</td></tr>`).join("");
   $("#pb-vazio").hidden = r.itens.length > 0;
   const pags = Math.max(1, Math.ceil(r.total / r.por_pagina));
@@ -1337,7 +1337,7 @@ async function carregar(){
   est.total = r.total;
   $("#linhas").innerHTML = r.itens.map(p => `<div class="lin" data-id="${p.id}">
     ${p.foto ? `<img class="foto" loading="lazy" src="${esc(mini(p.foto, 320))}" alt="">` : `<div class="foto sem">sem foto</div>`}
-    <div class="nome">${esc(p.nome)}<span class="meta">${esc(p.ean || "sem código de barras")}${p.sku ? " · SKU " + esc(p.sku) : ""}${p.gz_codigo ? " · GZ " + esc(p.gz_codigo) : ""}</span></div>
+    <div class="nome"><label class="sel-lin" title="Marcar"><input type="checkbox" class="sel-ck" ${est.selTodos || (est.sel && est.sel.has(p.id)) ? "checked" : ""}></label> ${esc(p.nome)}<span class="meta">${esc(p.ean || "sem código de barras")}${p.sku ? " · SKU " + esc(p.sku) : ""}${p.gz_codigo ? " · GZ " + esc(p.gz_codigo) : ""}</span></div>
     <div class="gp"><div class="grupo">${esc((p.grupo || "").toLowerCase())}</div>
     <div class="preco">${brl(p.preco)}</div></div>
     <div class="est"><input type="number" min="0" step="1" inputmode="numeric" value="${p.estoque ?? ""}" placeholder="—" aria-label="Estoque de ${esc(p.nome)}"><small>${p.conferido_em ? "conferido " + data(p.conferido_em) : "não conferido"}${textoEst(p)}</small></div>
