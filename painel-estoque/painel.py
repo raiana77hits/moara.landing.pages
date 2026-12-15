@@ -3590,7 +3590,7 @@ def ler_xlsx(raw, exigir=None):
 
 def _produto_por_ean(con):
     mapa = {}
-    for r in con.execute("SELECT id, ean FROM produtos WHERE ean IS NOT NULL AND ean<>''"):
+    for r in con.execute("SELECT id, ean FROM produtos WHERE ean IS NOT NULL AND ean<>'' ORDER BY COALESCE(arquivado,0), id"):
         for k in _chaves_ean(r["ean"]):
             mapa.setdefault(k, r["id"])
     return mapa
