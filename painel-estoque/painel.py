@@ -246,7 +246,8 @@ def conectar():
         con.execute("UPDATE produtos SET preco_gz=preco WHERE origem='gestorz' AND preco > 0")
         con.commit()
     for col, tipo in (("estimado", "REAL"), ("est_aviso", "TEXT"), ("categoria_id", "TEXT"),
-                      ("categoria_nome", "TEXT"), ("ifood_depto", "TEXT"), ("ifood_cat", "TEXT"), ("descricao", "TEXT")):
+                      ("categoria_nome", "TEXT"), ("ifood_depto", "TEXT"), ("ifood_cat", "TEXT"), ("descricao", "TEXT"),
+                      ("arquivado", "INTEGER DEFAULT 0"), ("arquivado_em", "TEXT")):
         if col not in colunas:
             con.execute(f"ALTER TABLE produtos ADD COLUMN {col} {tipo}")
         con.commit()
@@ -2947,6 +2948,7 @@ FILTROS = {
                 "(SELECT 1 FROM fotos f WHERE f.produto_id=p.id)",
     "foto_tirada": "EXISTS (SELECT 1 FROM fotos f WHERE f.produto_id=p.id)",
     "cadastro_manual": "p.origem = 'manual'",
+    "arquivados": "COALESCE(p.arquivado,0) = 1",
 }
 FILTROS["est_negativo"] = "p.estimado IS NOT NULL AND p.estimado < 0"
 FILTROS["est_baixo"] = "p.estimado IS NOT NULL AND p.estimado >= 0 AND p.estimado <= 3"
@@ -2968,6 +2970,8 @@ for _c in CANAIS:
 
 def _where(q, filtro, grupo):
     conds, args = [FILTROS.get(filtro, "1=1")], []
+    if filtro != "arquivados":          # "não vende mais" some das listas, a não ser que se peça
+        conds.append("COALESCE(p.arquivado,0) = 0")
     for termo in (q or "").split():
         conds.append("(p.nome LIKE ? OR p.ean LIKE ? OR p.sku LIKE ? OR p.gz_codigo = ?)")
         args += [f"%{termo}%", f"%{termo}%", f"%{termo}%", termo]
@@ -3024,7 +3028,8 @@ def listar(con, q="", filtro="todos", grupo="", pagina=1, por_pagina=50):
 def resumo(con):
     um = lambda sql: con.execute(sql).fetchone()[0]
     r = {"total": um("SELECT COUNT(*) FROM produtos"),
-         "filtros": {k: um(f"SELECT COUNT(*) FROM produtos p WHERE {v}")
+         "filtros": {k: um(f"SELECT COUNT(*) FROM produtos p WHERE ({v})"
+                           + ("" if k == "arquivados" else " AND COALESCE(p.arquivado,0)=0"))
                      for k, v in FILTROS.items()},
          "grupos": [x[0] for x in con.execute(
              "SELECT DISTINCT grupo FROM produtos WHERE grupo<>'' ORDER BY grupo")],
@@ -3056,6 +3061,34 @@ def resumo(con):
          "pedidos": {"lidos_em": (con.execute("SELECT valor FROM meta WHERE chave='pedidos_lidos_em'").fetchone() or [None])[0],
                      "total": um("SELECT COUNT(*) FROM pedidos_site")}}
     return r
+
+
+def arquivar_produtos(con, d, quem):
+    """Marca/desmarca "não vende mais" SÓ no painel. Não toca em Gestor Z nem nas lojas."""
+    restaurar = d.get("acao") == "restaurar"
+    if d.get("ids"):
+        ids = [int(i) for i in d["ids"]]
+    else:
+        where, args = _where(d.get("q", ""), d.get("filtro", "todos"), d.get("grupo", ""))
+        ids = [r[0] for r in con.execute(f"SELECT p.id FROM produtos p WHERE {where}", args)]
+    if len(ids) > 1000:
+        raise ValueError("Por segurança, no máximo 1000 por vez. Refine o filtro.")
+    marcas = ",".join("?" * len(ids)) or "NULL"
+    linhas = con.execute(f"SELECT id, gz_codigo, nome, COALESCE(arquivado,0) a FROM produtos WHERE id IN ({marcas})", ids).fetchall()
+    alvo = 0 if restaurar else 1
+    mudar = [r for r in linhas if r["a"] != alvo]
+    if d.get("previa"):
+        return {"previa": True, "total": len(mudar), "exemplos": [r["nome"] for r in mudar[:8]]}
+    backup = None
+    if mudar:
+        backup = _salvar_backup("arquivar", [[r["id"], r["gz_codigo"] or "", r["nome"], r["a"], alvo] for r in mudar])
+        for r in mudar:
+            con.execute("UPDATE produtos SET arquivado=?, arquivado_em=? WHERE id=?",
+                        (alvo, None if restaurar else agora(), r["id"]))
+            con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                        (r["id"], agora(), "não vende mais", str(r["a"]), str(alvo), quem or "painel"))
+        con.commit()
+    return {"feito": len(mudar), "backup": backup, "acao": "restaurar" if restaurar else "arquivar"}
 
 
 def detalhe(con, pid):
@@ -6117,6 +6150,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not self._logado(con):
                 return self._json({"erro": "Entre com a senha.", "login": True}, 401)
+            if u.path == "/api/produtos/arquivar":
+                try:
+                    return self._json(arquivar_produtos(con, json.loads(self._corpo() or b"{}"),
+                                                        unquote(self.headers.get("X-Quem") or "painel")[:40]))
+                except (ValueError, TypeError) as e:
+                    return self._json({"erro": str(e)}, 400)
             if u.path == "/api/n99-api/enviar":
                 try:
                     return self._json(enviar_n99())

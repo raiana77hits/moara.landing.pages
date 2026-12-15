@@ -739,7 +739,7 @@ body[data-mod] .mod-barra.geral{display:none}
     <!-- PRODUTOS -->
     <section class="tela-produtos" id="tela-produtos">
       <div class="pg-cab mod-cab" id="mod-cab"><div class="pg-ic" id="mod-ic"></div><div><h1 id="mod-nome"></h1><p id="mod-sub"></p></div></div>
-      <div class="mod-barra geral" id="geral-barra"><div class="filtrar" id="geral-filtrar"></div><button class="pri" id="geral-xlsx"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> <span id="geral-xlsx-t">Baixar Excel</span></button><button id="geral-xlsx5" style="display:none"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> Baixar só 5 para teste</button></div>
+      <div class="mod-barra geral" id="geral-barra"><div class="filtrar" id="geral-filtrar"></div><button class="pri" id="geral-xlsx"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> <span id="geral-xlsx-t">Baixar Excel</span></button><button id="sel-pag" title="Marcar ou desmarcar os produtos desta página">Marcar página</button><button id="sel-todos" title="Marcar todos os produtos deste filtro">Marcar todos do filtro</button><button id="sel-acao" style="display:none"></button><button id="geral-xlsx5" style="display:none"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> Baixar só 5 para teste</button></div>
       <div class="mod-barra" id="mod-barra"><div class="filtrar" id="mod-filtrar"></div><button class="pri" id="mod-xlsx"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> Baixar Excel</button></div>
       <div class="aviso">O que você muda aqui fica neste painel. Só vai para a Nuvemshop quando você usa o botão <b>Nuvemshop (API)</b> (sempre com prévia e desfazer). Para o iFood só vai algo pelo botão <b>iFood (API)</b>, com prévia e confirmação. Nada é enviado à 99Food (só planilha) nem ao Gestor Z.</div>
       <div class="busca">
@@ -950,7 +950,7 @@ const NAV = [
   ["Nuvemshop", [["vendendo_nuvemshop","À venda"],["no_nuvemshop","Cadastrado"],["fora_nuvemshop","Não está"]]],
   ["iFood", [["vendendo_ifood","À venda"],["no_ifood","Cadastrado"],["fora_ifood","Não está"]]],
   ["99Food", [["vendendo_99food","À venda"],["no_99food","Cadastrado"],["fora_99food","Não está"]]],
-  ["Cadastro", [["sem_gestorz","Fora do Gestor Z"],["sem_ean","Sem código de barras real"],["em_nenhum_canal","Em nenhuma loja online"],["sem_foto","Sem foto"],["foto_tirada","Fotos tiradas na prateleira"],["cadastro_manual","Cadastrados à mão"]]],
+  ["Cadastro", [["sem_gestorz","Fora do Gestor Z"],["sem_ean","Sem código de barras real"],["em_nenhum_canal","Em nenhuma loja online"],["sem_foto","Sem foto"],["foto_tirada","Fotos tiradas na prateleira"],["cadastro_manual","Cadastrados à mão"],["arquivados","Arquivados (não vende mais)"]]],
 ];
 const NOME_FILTRO = {};
 NAV.forEach(([t, its]) => its.forEach(([k, n]) => NOME_FILTRO[k] = (["Nuvemshop","iFood","99Food"].includes(t) ? t + ": " : t.startsWith("Contados") ? "Contados e não enviados: " : "") + n));
@@ -1130,7 +1130,7 @@ function desenharModulo(){
 }
 $("#mod-filtrar").addEventListener("click", e => {
   const b = e.target.closest(".filtrar-menu button"); if(!b) return;
-  est.filtro = b.dataset.k; est.pagina = 1; desenharModulo(); desenharNav(); carregar();
+  est.filtro = b.dataset.k; est.pagina = 1; est.sel = new Set(); est.selTodos = false; desenharModulo(); desenharNav(); carregar();
 });
 $("#geral-xlsx").onclick = () => baixarArquivo(est.filtro === "sem_gestorz"
   ? "/api/gestorz/planilha.xlsx?" + new URLSearchParams({q:est.q})
@@ -1152,7 +1152,7 @@ async function carregarProblemas(){
   $("#pb-filtrar").innerHTML = filtrarHTML(PROBLEMAS_F, PB.filtro);
   const r = await api("/api/produtos?" + new URLSearchParams({q:PB.q, filtro:PB.filtro, pagina:PB.pagina}));
   PB.total = r.total;
-  $("#pb-linhas").innerHTML = r.itens.map(p => `<tr class="clic" data-id="${p.id}"><td>${esc(p.nome)}<span class="meta">${esc(p.ean || "sem código de barras")}${p.sku ? " · SKU " + esc(p.sku) : ""}</span></td>
+  $("#pb-linhas").innerHTML = r.itens.map(p => `<tr class="clic" data-id="${p.id}"><td><label class="sel-lin" title="Marcar"><input type="checkbox" class="sel-ck" ${est.selTodos || (est.sel && est.sel.has(p.id)) ? "checked" : ""}></label> ${esc(p.nome)}<span class="meta">${esc(p.ean || "sem código de barras")}${p.sku ? " · SKU " + esc(p.sku) : ""}</span></td>
     <td>${esc(rotuloProblema(p))}</td><td class="n">${p.estoque ?? "—"}</td><td>${canal(p.canais,"nuvemshop",p.id)}</td><td>${canal(p.canais,"ifood",p.id)}</td><td>${canal(p.canais,"99food",p.id)}</td></tr>`).join("");
   $("#pb-vazio").hidden = r.itens.length > 0;
   const pags = Math.max(1, Math.ceil(r.total / r.por_pagina));
@@ -1329,6 +1329,8 @@ function canal(itens, nome, pid){
 }
 
 async function carregar(){
+  const assin = est.filtro + "|" + est.q + "|" + est.grupo;
+  if(est.assin !== assin){ est.assin = assin; est.sel = new Set(); est.selTodos = false; }
   const u = new URLSearchParams({q:est.q, filtro:est.filtro, grupo:est.grupo, pagina:est.pagina});
   $("#b-exp").href = $("#b-exp2").href = "/api/exportar.csv?" + u;
   const r = await api("/api/produtos?" + u);
@@ -1341,11 +1343,58 @@ async function carregar(){
     <div class="est"><input type="number" min="0" step="1" inputmode="numeric" value="${p.estoque ?? ""}" placeholder="—" aria-label="Estoque de ${esc(p.nome)}"><small>${p.conferido_em ? "conferido " + data(p.conferido_em) : "não conferido"}${textoEst(p)}</small></div>
     <div class="canais">${canal(p.canais,"nuvemshop",p.id)}${canal(p.canais,"ifood",p.id)}${canal(p.canais,"99food",p.id)}</div></div>`).join("");
   $("#vazio").hidden = r.itens.length > 0;
+  atualizarSel();
   const pags = Math.max(1, Math.ceil(r.total / r.por_pagina));
   $("#conta").textContent = num(r.total) + (r.total === 1 ? " produto" : " produtos");
   $("#pg").textContent = `Página ${est.pagina} de ${pags}`;
   $("#ant").disabled = est.pagina <= 1; $("#prox").disabled = est.pagina >= pags;
 }
+
+// ---- seleção em lote ("não vende mais") — só no painel, reversível
+est.sel = est.sel || new Set(); est.selTodos = false;
+function atualizarSel(){
+  const n = est.selTodos ? est.total : est.sel.size, b = $("#sel-acao");
+  const arq = est.filtro === "arquivados";
+  b.style.display = n ? "" : "none";
+  b.textContent = (arq ? "Voltar a vender" : "Não vende mais") + " (" + num(n) + ")";
+  $("#sel-todos").textContent = est.selTodos ? "Desmarcar tudo" : "Marcar todos do filtro (" + num(est.total || 0) + ")";
+}
+$("#linhas").addEventListener("change", e => {
+  const ck = e.target.closest(".sel-ck"); if(!ck) return;
+  const id = +ck.closest(".lin").dataset.id;
+  if(est.selTodos){ est.selTodos = false; est.sel = new Set([...document.querySelectorAll(".lin")].map(l => +l.dataset.id)); }
+  ck.checked ? est.sel.add(id) : est.sel.delete(id); atualizarSel();
+});
+$("#sel-pag").onclick = () => {
+  const cks = [...document.querySelectorAll(".sel-ck")], todos = cks.every(c => c.checked);
+  est.selTodos = false;
+  cks.forEach(c => { c.checked = !todos; const id = +c.closest(".lin").dataset.id; todos ? est.sel.delete(id) : est.sel.add(id); });
+  atualizarSel();
+};
+$("#sel-todos").onclick = () => {
+  est.selTodos = !est.selTodos; est.sel = new Set();
+  document.querySelectorAll(".sel-ck").forEach(c => c.checked = est.selTodos); atualizarSel();
+};
+$("#sel-acao").onclick = async () => {
+  const restaurar = est.filtro === "arquivados";
+  const corpo = {acao: restaurar ? "restaurar" : "arquivar"};
+  if(est.selTodos) Object.assign(corpo, {q:est.q, filtro:est.filtro, grupo:est.grupo}); else corpo.ids = [...est.sel];
+  let quem = ""; try{ quem = localStorage.getItem("quem") || ""; }catch(e){}
+  const h = {method:"POST", headers:{"X-Quem": encodeURIComponent(quem)}};
+  try{
+    const pv = await api("/api/produtos/arquivar", {...h, body:JSON.stringify({...corpo, previa:true})});
+    if(!pv.total){ alert("Nada a mudar: esses itens já estão assim."); return; }
+    const txt = restaurar ? "VOLTAR" : "NAO VENDE";
+    const r = prompt((restaurar ? "Vão VOLTAR a aparecer " : "Vão SUMIR das listas, alertas e envios ") + pv.total + " produto(s), por exemplo:\n- " + pv.exemplos.join("\n- ") +
+      "\n\nIsto só muda aqui no painel (não mexe no Gestor Z nem nas lojas) e dá para desfazer em 'Arquivados'.\nPara confirmar, digite " + txt + ":");
+    if(!r || r.trim().toUpperCase() !== txt) return;
+    const f = await api("/api/produtos/arquivar", {...h, body:JSON.stringify(corpo)});
+    est.sel = new Set(); est.selTodos = false;
+    alert("Pronto: " + f.feito + " produto(s) " + (restaurar ? "voltaram" : "marcados como 'não vende mais'") + ".");
+    api("/api/resumo").then(x => { RESUMO = x; desenharNav(); desenharInicio(); }).catch(() => {});
+    carregar();
+  }catch(e){ alert(e.message); }
+};
 
 async function salvarEstoque(inp){
   const lin = inp.closest(".lin");
