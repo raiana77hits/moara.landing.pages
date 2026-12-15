@@ -38,6 +38,13 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+if /i "%~1"=="/verificar" goto verificar
 echo Abra: http://127.0.0.1:8766  (teste com dados ficticios; o painel mostra "TESTE" no alto)
 %PY% painel.py
 pause
+exit /b 0
+
+:verificar
+rem Modo de verificacao de seguranca (usado por verificar-ambiente-windows.bat): nao abre o painel.
+%PY% ferramentas\verificar_ambiente.py
+exit /b %errorlevel%
