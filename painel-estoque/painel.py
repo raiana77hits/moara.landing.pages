@@ -55,6 +55,95 @@ STATIC = os.path.join(BASE, "static")
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or "8765")
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
+
+# ------------------------------------------------------------------ MODO DE OPERAÇÃO (trava de segurança)
+# bloqueado (padrão): nada sai para a internet; o painel só trabalha com o que já está no computador.
+# teste: igual ao bloqueado, e só aceita banco e config de uma pasta de teste (nunca os de produção).
+# real: único modo que fala com iFood, 99Food e Nuvemshop. Só liga com PAINEL_MODO=real escrito de propósito.
+MODOS = ("bloqueado", "teste", "real")
+MODO = (os.environ.get("PAINEL_MODO") or "bloqueado").strip().lower()
+if MODO not in MODOS:               # valor desconhecido nunca libera nada
+    MODO = "bloqueado"
+
+
+class BloqueioExterno(Exception):
+    """Tentativa de falar com a internet num modo que não permite."""
+
+
+def _eh_local(host):
+    import ipaddress
+    h = str(host or "").strip().strip("[]").lower()
+    if h in ("", "localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
+
+
+def _msg_bloqueio(destino):
+    return (f"BLOQUEADO: o painel está no modo '{MODO}' e não pode falar com '{destino}'. "
+            "Nenhuma loja real foi tocada. Só o modo 'real' (PAINEL_MODO=real) libera envios e leituras externas.")
+
+
+def _instalar_trava_de_rede():
+    """Segunda camada: mesmo que algum trecho do código esqueça de usar abrir_url, a conexão é recusada no socket."""
+    import socket as _s
+    _connect, _connect_ex, _gai = _s.socket.connect, _s.socket.connect_ex, _s.getaddrinfo
+
+    def _checa(addr):
+        if isinstance(addr, tuple) and addr and not _eh_local(addr[0]):
+            raise BloqueioExterno(_msg_bloqueio(addr[0]))
+
+    def connect(self, addr):
+        _checa(addr)
+        return _connect(self, addr)
+
+    def connect_ex(self, addr):
+        _checa(addr)
+        return _connect_ex(self, addr)
+
+    def getaddrinfo(host, *a, **k):
+        if host is not None and not _eh_local(host):
+            raise BloqueioExterno(_msg_bloqueio(host))
+        return _gai(host, *a, **k)
+    _s.socket.connect, _s.socket.connect_ex, _s.getaddrinfo = connect, connect_ex, getaddrinfo
+
+
+if MODO != "real":
+    _instalar_trava_de_rede()
+
+
+def abrir_url(req, timeout=60):
+    """ÚNICA porta de saída do painel para a internet (Nuvemshop, iFood, 99Food, fotos)."""
+    url = req.full_url if hasattr(req, "full_url") else str(req)
+    if MODO != "real" and not _eh_local(urllib.parse.urlparse(url).hostname):
+        raise BloqueioExterno(_msg_bloqueio(urllib.parse.urlparse(url).hostname))
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def _env(nome, padrao=""):
+    """Variável de ambiente. No modo teste as credenciais do computador são ignoradas de propósito."""
+    return padrao if MODO == "teste" else os.environ.get(nome, padrao)
+
+
+def _exigir_ambiente_de_teste():
+    """No modo teste só roda com banco e config fictícios, numa pasta 'dados-teste*' ou na pasta temporária."""
+    if MODO != "teste":
+        return
+    import tempfile
+    permitidas = [os.path.realpath(tempfile.gettempdir())]
+    for nome, caminho, var in (("banco", DB_PATH, "PAINEL_DB"), ("config", CONFIG_PATH, "PAINEL_CONFIG")):
+        real = os.path.realpath(caminho)
+        pasta = os.path.dirname(real)
+        ok_pasta = os.path.basename(pasta).startswith("dados-teste") or any(
+            pasta == p or pasta.startswith(p + os.sep) for p in permitidas)
+        if not os.environ.get(var) or not ok_pasta:
+            raise SystemExit(f"MODO TESTE recusado: o {nome} precisa vir de {var} e estar numa pasta 'dados-teste*' "
+                             f"ou na pasta temporária (era: {caminho}). Banco e credenciais de produção não são carregados.")
+
+
+_exigir_ambiente_de_teste()
 VERSAO_SERVIDOR = "21"     # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = ("nuvemshop", "ifood", "99food")
@@ -417,13 +506,13 @@ def carregar_config():
         with open(CONFIG_PATH, encoding="utf-8") as f:
             cfg = json.load(f)
     return {
-        "senha": os.environ.get("PAINEL_SENHA") or cfg.get("senha", ""),
+        "senha": _env("PAINEL_SENHA") or cfg.get("senha", ""),
         "senha_hash": cfg.get("senha_hash", ""),
-        "token": os.environ.get("NUVEMSHOP_ACCESS_TOKEN") or cfg.get("nuvemshop_token", ""),
-        "loja": os.environ.get("NUVEMSHOP_STORE_ID") or str(cfg.get("nuvemshop_loja", "")),
-        "agente": os.environ.get("NUVEMSHOP_USER_AGENT")
+        "token": _env("NUVEMSHOP_ACCESS_TOKEN") or cfg.get("nuvemshop_token", ""),
+        "loja": _env("NUVEMSHOP_STORE_ID") or str(cfg.get("nuvemshop_loja", "")),
+        "agente": _env("NUVEMSHOP_USER_AGENT")
         or cfg.get("nuvemshop_user_agent", "Painel de Estoque"),
-        "pasta_backup_extra": os.environ.get("PAINEL_BACKUP_EXTRA") or str(cfg.get("pasta_backup_extra", "") or ""),
+        "pasta_backup_extra": _env("PAINEL_BACKUP_EXTRA") or str(cfg.get("pasta_backup_extra", "") or ""),
     }
 
 
@@ -434,7 +523,7 @@ def _get_nuvemshop(cfg, pagina):
     espera = 3
     for _ in range(6):
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with abrir_url(req, timeout=60) as resp:
                 return json.load(resp)
         except urllib.error.HTTPError as e:
             if e.code == 404:          # página depois da última
@@ -570,7 +659,7 @@ def _nuvem(cfg, metodo, caminho, corpo=None):
             "Authentication": "bearer " + cfg["token"], "User-Agent": cfg["agente"],
             "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with abrir_url(req, timeout=60) as resp:
                 bruto = resp.read()
                 return json.loads(bruto) if bruto.strip() else {}
         except urllib.error.HTTPError as e:
@@ -639,12 +728,12 @@ def ifood_config(ambiente):
     ambiente = "real" if ambiente == "real" else "teste"
     cfg = _ler_config_bruto()
     pre = "ifood_" + ambiente + "_"
-    a = cfg.get(pre + "client_id", "") or os.environ.get("IFOOD_CLIENT_ID" if ambiente == "real" else "IFOOD_TEST_CLIENT_ID", "")
-    b = cfg.get(pre + "client_secret", "") or os.environ.get("IFOOD_CLIENT_SECRET" if ambiente == "real" else "IFOOD_TEST_CLIENT_SECRET", "")
+    a = cfg.get(pre + "client_id", "") or _env("IFOOD_CLIENT_ID" if ambiente == "real" else "IFOOD_TEST_CLIENT_ID", "")
+    b = cfg.get(pre + "client_secret", "") or _env("IFOOD_CLIENT_SECRET" if ambiente == "real" else "IFOOD_TEST_CLIENT_SECRET", "")
     a, b = a.strip(), b.strip()
     if b and _UUID.match(b) and not _UUID.match(a):
         a, b = b, a                                    # vieram trocados
-    merchant = (cfg.get(pre + "merchant_id", "") or (os.environ.get("IFOOD_MERCHANT_ID", "") if ambiente == "real" else "")).strip()
+    merchant = (cfg.get(pre + "merchant_id", "") or (_env("IFOOD_MERCHANT_ID", "") if ambiente == "real" else "")).strip()
     return {"ambiente": ambiente, "client_id": a, "client_secret": b, "merchant_id": merchant}
 
 
@@ -664,7 +753,7 @@ def _ifood_http(metodo, caminho, corpo=None, token=None, form=None):
         cab["Authorization"] = "Bearer " + token
     req = urllib.request.Request(url, data=dados, method=metodo, headers=cab)
     try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with abrir_url(req, timeout=60) as resp:
             bruto = resp.read()
             if resp.headers.get("Content-Encoding") == "gzip":
                 bruto = gzip.decompress(bruto)
@@ -1234,7 +1323,7 @@ def n99_assinar(params, segredo):
 def n99_config(ambiente="teste"):
     cfg = _ler_config_bruto()
     pre = "n99_" + ("real" if ambiente == "real" else "teste") + "_"
-    return {"app_id": cfg.get(pre + "app_id", "") or os.environ.get("N99_APP_ID", ""),
+    return {"app_id": cfg.get(pre + "app_id", "") or _env("N99_APP_ID", ""),
             "app_secret": cfg.get(pre + "app_secret", ""), "app_shop_id": cfg.get(pre + "app_shop_id", "")}
 
 
@@ -1760,7 +1849,7 @@ def listar_backups_subst():
 
 def _baixar(url, destino):
     req = urllib.request.Request(url, headers={"User-Agent": "painel-estoque"})
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with abrir_url(req, timeout=60) as r:
         dados = r.read()
     if len(dados) < 200:
         raise RuntimeError("a foto antiga veio vazia")
@@ -3138,6 +3227,7 @@ def resumo(con):
              [{"key": "cat:__sem", "nome": "Sem categoria", "n": um("SELECT COUNT(*) FROM produtos WHERE categoria_id IS NULL")}]
              ) if um("SELECT COUNT(*) FROM categorias_site") else [],
          "meta": {x["chave"]: x["valor"] for x in con.execute("SELECT * FROM meta")},
+         "modo": MODO,
          "fotos_tiradas": um("SELECT COUNT(*) FROM fotos"),
          "importacoes": {"vendas": um("SELECT COUNT(*) FROM importacoes WHERE tipo='vendas'"),
                          "notas": um("SELECT COUNT(*) FROM importacoes WHERE tipo='notas'"),
@@ -4293,6 +4383,8 @@ def sync_pedidos(con, progresso=None):
 
 def _rotina_pedidos():
     """A cada 10 minutos lê os pedidos novos do site (se a Nuvemshop estiver conectada)."""
+    if MODO != "real":
+        return
     time.sleep(60)
     while True:
         try:
@@ -6574,7 +6666,10 @@ def manter_acordado():
 def servir(abrir=True):
     conectar().close()
     threading.Thread(target=_rotina_backup, daemon=True).start()
-    threading.Thread(target=_rotina_pedidos, daemon=True).start()
+    if MODO == "real":
+        threading.Thread(target=_rotina_pedidos, daemon=True).start()
+    else:
+        print(f"MODO {MODO.upper()}: leitura automática de pedidos DESLIGADA e nenhuma chamada externa é permitida.")
     manter_acordado()
     if HOST not in ("127.0.0.1", "localhost") and not tem_senha():
         print("Para abrir o painel para outros aparelhos é obrigatório definir uma senha "
