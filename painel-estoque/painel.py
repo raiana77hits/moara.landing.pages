@@ -752,6 +752,50 @@ def testar_ifood(amb):
     return r
 
 
+def testar_leitura_ifood(amb):
+    """SÓ LEITURA: confere se o iFood deixa ler o catálogo (e o estoque) pela API. Não grava nada."""
+    amb = "real" if amb == "real" else "teste"
+    tok = ifood_token(amb)
+    cfg = ifood_config(amb)
+    loja = cfg["merchant_id"]
+    if not loja:
+        codigo, lojas = _ifood_http("GET", "/merchant/v1.0/merchants", token=tok)
+        if codigo == 200 and isinstance(lojas, list) and len(lojas) == 1:
+            loja = str(lojas[0]["id"])
+    if not loja:
+        raise ValueError("Informe o ID da loja (merchant) na tela de conexão do iFood e salve.")
+    passos = []
+
+    def passo(nome, caminho):
+        codigo, r = _ifood_http("GET", caminho, token=tok)
+        passos.append({"passo": nome, "codigo": codigo,
+                       "msg": "" if codigo == 200 else str((r.get("error") or {}).get("message") or r.get("message") or r)[:160]})
+        return codigo, r
+    cod, cats = passo("Listar catálogos", f"/catalog/v2.0/merchants/{loja}/catalogs")
+    itens = estoque_visto = 0
+    exemplo = None
+    if cod == 200 and isinstance(cats, list) and cats:
+        cid = cats[0].get("catalogId") or cats[0].get("id")
+        cod2, cc = passo("Ler categorias e itens", f"/catalog/v2.0/merchants/{loja}/catalogs/{cid}/categories?includeItems=true")
+        if cod2 == 200 and isinstance(cc, list):
+            primeiro = None
+            for c in cc:
+                for it in (c.get("items") or []):
+                    itens += 1
+                    primeiro = primeiro or it
+            if primeiro:
+                exemplo = {"nome": str(primeiro.get("name") or "")[:50], "status": primeiro.get("status"),
+                           "preco": (primeiro.get("price") or {}).get("value")}
+                pid = primeiro.get("productId") or (primeiro.get("id"))
+                if pid:
+                    cod3, inv = passo("Ler estoque de 1 produto", f"/catalog/v2.0/merchants/{loja}/inventory/{pid}")
+                    if cod3 == 200:
+                        estoque_visto = 1
+                        exemplo["estoque"] = inv.get("amount", inv.get("stock", inv)) if isinstance(inv, dict) else inv
+    return {"ok": True, "ambiente": amb, "passos": passos, "itens_lidos": itens,
+            "le_estoque": bool(estoque_visto), "exemplo": exemplo}
+
+
 def ifood_item_corpo(p, divisor=0.70, com_detalhes=False):
     """Um produto do painel no formato da API de Item do iFood (POST /item/v1.0/ingestion).
     Devolve (corpo, avisos). Campos: barcode e name são obrigatórios; o resto é opcional.
@@ -6202,6 +6246,11 @@ class Handler(BaseHTTPRequestHandler):
                                                         modo=d.get("modo") or "post", promo=promo,
                                                         confirmo_reset=(str(d.get("confirmo") or "").strip().upper() == "RESET"),
                                                         confirmo_real=(str(d.get("confirmo") or "").strip().upper() == "ENVIAR")))
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
+            if u.path == "/api/ifood-api/ler-teste":
+                try:
+                    return self._json(testar_leitura_ifood(json.loads(self._corpo() or b"{}").get("ambiente")))
                 except ValueError as e:
                     return self._json({"erro": str(e)}, 400)
             if u.path == "/api/ifood-api/testar":

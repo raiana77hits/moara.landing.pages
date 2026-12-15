@@ -2105,7 +2105,7 @@ async function abrirIfoodApi(){
     <label class="campo">Client ID<input id="if-id" autocomplete="off" placeholder="código no formato 8-4-4-4-12"></label>
     <label class="campo">Client Secret<input id="if-sec" type="password" autocomplete="off"></label>
     <label class="campo">ID da loja (merchant)<input id="if-loja" autocomplete="off" placeholder="opcional"></label>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="pri" id="if-salvar">Salvar e testar</button><button id="if-testar">Só testar</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="pri" id="if-salvar">Salvar e testar</button><button id="if-testar">Só testar</button><button id="if-ler" title="Só lê, não grava nada na loja">Testar leitura do catálogo e estoque</button></div>
     </section><div id="if-res" role="status"></div>
     <section><b>2. Enviar produtos ao iFood</b>
       <div id="if-faixa" style="position:sticky;top:0;z-index:2;padding:8px 10px;border-radius:8px;font-weight:700;margin:6px 0"></div>
@@ -2277,6 +2277,10 @@ async function abrirIfoodApi(){
     try{ mostrar(await api(url, {method:"POST", body:JSON.stringify(corpo)})); }catch(err){ mostrar({erro: err.message}); } };
   $("#if-salvar").onclick = () => chamar("/api/ifood-api/conectar", {ambiente: amb(), client_id: $("#if-id").value, client_secret: $("#if-sec").value, merchant_id: $("#if-loja").value});
   $("#if-testar").onclick = () => chamar("/api/ifood-api/testar", {ambiente: amb()});
+  $("#if-ler").onclick = async () => { $("#if-res").textContent = "Lendo o catálogo no iFood (só leitura)…";
+    try{ const r = await api("/api/ifood-api/ler-teste", {method:"POST", body:JSON.stringify({ambiente: amb()})});
+      $("#if-res").innerHTML = `<div class="${r.itens_lidos ? "ok-msg" : "erro-msg"}"><b>Teste de leitura (${esc(r.ambiente)})</b><br>Itens lidos: ${r.itens_lidos} · Estoque pela API: <b>${r.le_estoque ? "SIM" : "NÃO"}</b>${r.exemplo ? "<br>Exemplo: " + esc(JSON.stringify(r.exemplo)) : ""}<ul>${r.passos.map(p => `<li>${esc(p.passo)}: ${p.codigo === 200 ? "ok" : "código " + p.codigo + " " + esc(p.msg)}</li>`).join("")}</ul></div>`;
+    }catch(err){ $("#if-res").innerHTML = `<div class="erro-msg">${esc(err.message)}</div>`; } };
 }
 $("#b-cad").onclick = () => abrirCadastrar(); $("#b-cad2").onclick = () => abrirCadastrar();
 $("#c-x").onclick = () => { $("#dcad").close(); carregarResumo(); carregar(); };
