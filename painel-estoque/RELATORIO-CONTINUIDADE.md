@@ -128,3 +128,21 @@ No `painel.py`:
 
 **Falta:** o endereço da API. Precisa ser copiado da documentação dentro do portal da 99 (Plataforma Aberta).
 Sem ele o teste responde com um aviso explicando onde achar.
+
+### Endereço da API da 99 e primeiras respostas (23/12/2026)
+**Endereço base: `https://openapi.99food.com`** (o portal é `developer-food.99app.com`; são domínios
+diferentes, e apontar para o portal devolve a página HTML em vez de JSON). A versão vai no caminho,
+ex.: `/v1/auth/authtoken/get`. Teste e produção usam o mesmo endereço, com aplicativos diferentes.
+O `.yaml` da documentação está no portal em Common > Integration Guide > API Reference, botão
+"Download the YAML zip file". A loja da Casa de Embalagens é **Grocery** (mercado), não Food:
+os comandos de item/estoque são os de Grocery, ex. `/v1/item/setStockSync`.
+
+Primeiro teste real, com APPID `…285325`, segredo salvo e `app_shop_id = casa-cangaiba-01`:
+- `app_secret` direto → HTTP 200, **código 10101**, "The store authorization information does not exist".
+- assinado com `sign` → HTTP 200, **código 10002**, "Parameter error: app_secret cannot be blank".
+
+Leitura: o endereço está certo e a 99 responde. O caminho correto para esse endpoint é o `app_secret`
+direto (a tentativa assinada não serve aqui, ela exige o app_secret como parâmetro assim mesmo).
+O 10101 é sobre o **vínculo da loja**: `casa-cangaiba-01` ainda não existe do lado da 99. Falta criar o
+estabelecimento de teste no portal com esse mesmo texto. O APPID e o segredo passaram pela validação
+antes de chegar nessa checagem, o que indica que estão certos (prova definitiva só quando a loja existir).
