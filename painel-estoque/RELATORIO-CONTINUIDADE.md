@@ -146,3 +146,22 @@ direto (a tentativa assinada não serve aqui, ela exige o app_secret como parâm
 O 10101 é sobre o **vínculo da loja**: `casa-cangaiba-01` ainda não existe do lado da 99. Falta criar o
 estabelecimento de teste no portal com esse mesmo texto. O APPID e o segredo passaram pela validação
 antes de chegar nessa checagem, o que indica que estão certos (prova definitiva só quando a loja existir).
+
+### Conexão com a API da 99 funcionando (23/12/2026, 15h24)
+`Só testar` no painel devolveu **HTTP 200 · código 0 · ok** com `app_secret` direto. Ou seja: APPID,
+App Secret e `app_shop_id` aceitos, token da loja obtido. O que destravou foi criar o **estabelecimento
+de teste** no portal (Gerenciamento de aplicativo > "Adicionar estabelecimento de teste"), com:
+nome "Casa de Embalagens Cangaiba - Teste", AppShopID `casa-cangaiba-01`, tipo de empresa **99Compras**
+(mercado, não 99Food), cidade São Paulo, entrega da loja, aceitação de pedidos por **OpenAPI**.
+O `app_shop_id` é um apelido que o parceiro escolhe; ele não existe antes de ser criado nesse diálogo.
+
+Sequência completa que funciona, para repetir num aplicativo de produção:
+1. Aplicativo criado no portal (o de teste é `BR_T_CasaEmbalagens`, APP ID `…285325`, tipo "Ambiente de teste").
+2. Secret visível na tela de detalhes — **com o tradutor do Chrome desligado para o site**, senão a página
+   renderiza vazia e o campo não aparece.
+3. Estabelecimento de teste criado, com um AppShopID escolhido por nós.
+4. No painel: endereço `https://openapi.99food.com`, APPID, segredo e o mesmo AppShopID.
+
+**Próximo passo:** os comandos de item e estoque (lado Grocery, ex. `/v1/item/setStockSync`). Para não
+chutar nomes de endpoint, baixar o `.yaml` da documentação do portal: Common > Integration Guide >
+API Reference > "Download the YAML zip file". `N99_ENVIO_LIBERADO` continua `False`.
