@@ -55,7 +55,7 @@ STATIC = os.path.join(BASE, "static")
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or "8765")
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "20b"     # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "20c"     # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = ("nuvemshop", "ifood", "99food")
 
@@ -1216,10 +1216,25 @@ def _n99_http(caminho, params):
     if not base.startswith("https://"):
         raise ValueError("O endereço da API precisa começar com https://")
     url = base + caminho + "?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, method="GET", headers={
-        "Accept": "application/json", "User-Agent": "Painel de Estoque"})
+    return _n99_resposta(urllib.request.Request(url, method="GET", headers={
+        "Accept": "application/json", "User-Agent": "Painel de Estoque"}), base)
+
+
+def _n99_post(caminho, corpo):
+    """POST de leitura na API da 99 (os comandos de menu e estoque são todos POST com corpo JSON)."""
+    base = n99_base()
+    if not base:
+        raise ValueError("Falta o endereço da API da 99. Escreva no campo “Endereço da API” aqui nesta tela.")
+    if not base.startswith("https://"):
+        raise ValueError("O endereço da API precisa começar com https://")
+    req = urllib.request.Request(base + caminho, data=json.dumps(corpo).encode("utf-8"), method="POST", headers={
+        "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "Painel de Estoque"})
+    return _n99_resposta(req, base)
+
+
+def _n99_resposta(req, base):
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=60) as resp:
             bruto = resp.read()
             try:
                 return resp.status, json.loads(bruto or b"{}")
@@ -1270,6 +1285,115 @@ def testar_n99(amb=None):
             "envio_liberado": N99_ENVIO_LIBERADO, "sem_loja": not c["app_shop_id"],
             "resumo": ("A 99 respondeu e aceitou as chaves." if ok else
                        "A 99 respondeu, mas não aceitou as chaves (veja o código abaixo).")}
+
+
+_N99_TOKEN = {}
+
+
+def n99_token(amb="teste", forcar=False):
+    """Token de acesso da loja na 99, guardado em memória até perto de vencer. Só leitura.
+    O nome do campo do token muda conforme a documentação, então procura os nomes conhecidos e,
+    se não achar nenhum, diz quais campos vieram — sem nunca mostrar valor."""
+    amb = "real" if amb == "real" else "teste"
+    ja = _N99_TOKEN.get(amb)
+    if ja and not forcar and ja["ate"] > time.time() + 60:
+        return ja["token"]
+    c = n99_config(amb)
+    faltando = [n for n, v in (("APPID", c["app_id"]), ("App Secret", c["app_secret"]),
+                               ("ID da loja", c["app_shop_id"])) if not v]
+    if faltando:
+        raise ValueError("Falta preencher: " + ", ".join(faltando) + ".")
+    codigo, r = _n99_http("/v1/auth/authtoken/get", {
+        "app_id": c["app_id"], "app_shop_id": c["app_shop_id"],
+        "timestamp": str(int(time.time())), "app_secret": c["app_secret"]})
+    r = r if isinstance(r, dict) else {}
+    errno = r.get("errno", r.get("code"))
+    if codigo != 200 or errno not in (0, "0"):
+        raise ValueError("A 99 não deu o token (HTTP %s, código %s): %s" % (
+            codigo, errno, str(r.get("errmsg") or r.get("msg") or r.get("texto") or "")[:200]))
+    dados = r.get("data") if isinstance(r.get("data"), dict) else {}
+    tok = ""
+    for k in ("auth_token", "access_token", "accessToken", "token", "authToken"):
+        if dados.get(k):
+            tok = str(dados[k])
+            break
+    if not tok:
+        raise ValueError("A 99 respondeu ok, mas não achei o token na resposta. Campos que vieram: "
+                         + (", ".join(sorted(dados)) or "nenhum") + ". Me mande esses nomes.")
+    ate = time.time() + 3600
+    for k in ("expire_time", "expires_in", "expire", "expireTime", "expires"):
+        try:
+            v = int(dados[k])
+        except (KeyError, TypeError, ValueError):
+            continue
+        ate = v if v > 10 ** 9 else time.time() + v       # pode vir como data ou como duração
+        break
+    _N99_TOKEN[amb] = {"token": tok, "ate": ate}
+    return tok
+
+
+_CHAVES_ID_99 = ("app_item_id", "item_id", "upc", "item_name", "sku", "id", "name", "cate_name", "status")
+
+
+def _mapa_listas(o, caminho="", achados=None):
+    """Desenha o mapa da resposta: onde estão as listas de objetos, quantos e com que campos.
+    Não guarda valor nenhum, só a forma — é o que diz como a 99 identifica cada item."""
+    achados = [] if achados is None else achados
+    if len(achados) >= 6:
+        return achados
+    if isinstance(o, list):
+        if o and isinstance(o[0], dict):
+            achados.append({"onde": caminho or "(raiz)", "quantos": len(o), "campos": sorted(o[0])[:20]})
+            _mapa_listas(o[0], (caminho or "") + "[0]", achados)
+    elif isinstance(o, dict):
+        for k in sorted(o):
+            _mapa_listas(o[k], (caminho + "." + k).lstrip("."), achados)
+    return achados
+
+
+def _lista_mais_funda(o):
+    """Junta TODAS as listas de objetos mais fundas da resposta: é onde costumam estar os itens, não as
+    categorias. Tem de juntar todas porque os itens vêm espalhados, uma lista por categoria — olhar só a
+    primeira contaria uma categoria no lugar da loja inteira."""
+    achadas = []
+    def andar(x, n):
+        if isinstance(x, list):
+            if x and isinstance(x[0], dict):
+                achadas.append((n, x))
+                for e in x:
+                    andar(e, n + 1)
+        elif isinstance(x, dict):
+            for k in sorted(x):
+                andar(x[k], n + 1)
+    andar(o, 0)
+    if not achadas:
+        return []
+    fundo = max(n for n, _ in achadas)
+    juntas = []
+    for n, lst in achadas:
+        if n == fundo:
+            juntas.extend(lst)
+    return juntas
+
+
+def ler_menu_n99(amb=None):
+    """SÓ LEITURA: pede à 99 o cardápio da loja (/v3/item/item/menu). Não cria, não muda e não apaga nada.
+    Serve para descobrir como a 99 identifica cada item hoje (o app_item_id está vazio no catálogo baixado)."""
+    amb = "real" if amb == "real" else "teste"
+    tok = n99_token(amb)
+    codigo, r = _n99_post("/v3/item/item/menu", {"auth_token": tok})
+    r = r if isinstance(r, dict) else {"texto": str(r)[:300]}
+    errno = r.get("errno", r.get("code"))
+    saida = {"ambiente": amb, "http": codigo, "errno": errno, "ok": codigo == 200 and errno in (0, "0"),
+             "mensagem": str(r.get("errmsg") or r.get("msg") or r.get("message") or r.get("texto") or "")[:300],
+             "mapa": _mapa_listas(r.get("data"))}
+    itens = _lista_mais_funda(r.get("data"))
+    saida["itens"] = len(itens)
+    if itens:
+        saida["com_app_item_id"] = sum(1 for i in itens if str(i.get("app_item_id") or "").strip())
+        saida["exemplos"] = [{k: str(i[k])[:40] for k in _CHAVES_ID_99 if i.get(k) not in (None, "")}
+                             for i in itens[:3]]
+    return saida
 
 
 def conectar_n99(d):
@@ -6382,6 +6506,11 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/n99-api/conectar":
                 try:
                     return self._json(conectar_n99(json.loads(self._corpo() or b"{}")))
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
+            if u.path == "/api/n99-api/menu":
+                try:
+                    return self._json(ler_menu_n99(json.loads(self._corpo() or b"{}").get("ambiente")))
                 except ValueError as e:
                     return self._json({"erro": str(e)}, 400)
             if u.path == "/api/n99-api/testar":

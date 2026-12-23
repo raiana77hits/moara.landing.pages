@@ -195,3 +195,16 @@ planilhas que criaram o catálogo não preencheram "ID externo". Então hoje a A
 um item que já existe, e mandar `updateItems` com o EAN como `app_item_id` provavelmente **criaria itens
 novos**, duplicando o catálogo. Antes de qualquer envio: ler o cardápio com `POST /v3/item/item/menu` e ver
 o que a 99 devolve como identificador.
+
+### Versão 20c — botão "Ler o cardápio na 99" (23/12/2026)
+Leitura pura, para responder como a 99 identifica os itens hoje. `n99_token` pega e guarda o token
+(`/v1/auth/authtoken/get`), procurando o campo entre `auth_token`, `access_token`, `accessToken`, `token`,
+`authToken`; se não achar nenhum, o erro diz **quais nomes vieram**, sem mostrar valor. `_n99_post` manda o
+corpo JSON. `ler_menu_n99` chama `/v3/item/item/menu` com `{"auth_token": ...}` e devolve: código da 99, o
+**mapa** das listas (onde, quantos, nomes dos campos), quantos itens e **quantos têm `app_item_id`**, e três
+exemplos com os campos de identificação. O token nunca sai do servidor.
+
+Defeito pego no teste e corrigido antes de entregar: `_lista_mais_funda` olhava só a primeira categoria, o
+que contaria uma categoria no lugar da loja inteira. Agora junta todas as listas da mesma fundura
+(3 itens em 2 categorias passaram a contar 3, não 2). Testado também com `data` nulo, vazio, lista de
+números e resposta em HTML: nenhuma derruba o painel.
