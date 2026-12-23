@@ -952,7 +952,7 @@ body[data-mod] .mod-barra.geral{display:none}
 </dialog>
 
 <script>
-const VERSAO = "20a";
+const VERSAO = "20b";
 const $ = s => document.querySelector(s);
 const est = {q:"", filtro:"todos", grupo:"", pagina:1, total:0, modulo:null};
 let RESUMO = null;
@@ -1687,7 +1687,7 @@ document.addEventListener("click", async e => {
   delete b.dataset.busy;
 }, true);
 document.addEventListener("keydown", e => { if((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".pill.clicavel[data-pid]")){ e.preventDefault(); e.target.click(); } });
-const BUILD = "20a";
+const BUILD = "20b";
 const quemContando = () => { try{ return localStorage.getItem("quem") || ""; }catch(e){ return ""; } };
 async function abrirSync(){ $("#dsync").showModal(); await desenharSync(); }
 async function desenharSync(){
@@ -2084,7 +2084,7 @@ async function abrirN99(){
 function n9Estado(e){
   const ok = x => x ? "✓" : "—";
   const linha = c => `id ${ok(c.id)}${c.id_fim ? " (…" + esc(c.id_fim) + ")" : ""} · segredo ${ok(c.segredo)} · loja ${ok(c.loja)}${c.loja_fim ? " (…" + esc(c.loja_fim) + ")" : ""}`;
-  $("#n9-estado").innerHTML = `Aplicativo de ${esc(e.ambiente)}: ${linha(e[e.ambiente])} &nbsp;|&nbsp; Envio em lote: <b>${e.envio_liberado ? "liberado" : "travado"}</b>`;
+  $("#n9-estado").innerHTML = `Aplicativo ${e.ambiente === "real" ? "real" : "de teste"}: ${linha(e[e.ambiente])} &nbsp;|&nbsp; Envio em lote: <b>${e.envio_liberado ? "liberado" : "travado"}</b>`;
   $("#n9-st-teste").innerHTML = linha(e.teste);
   $("#n9-st-real").innerHTML = linha(e.real);
   $("#n9-base").value = e.endereco || "";
@@ -2093,7 +2093,7 @@ function n9Estado(e){
 function n9Mostrar(r){
   const cx = $("#n9-con-res");
   if(r.erro){ cx.innerHTML = `<div class="erro-msg">${esc(r.erro)}</div>`; return; }
-  const linhas = (r.tentativas || []).map(t => `<li>${esc(t.tentativa)}: HTTP ${t.http}${t.errno !== null && t.errno !== undefined ? " · código " + esc(String(t.errno)) : ""}${t.mensagem ? " · " + esc(t.mensagem) : ""}</li>`).join("");
+  const linhas = (r.tentativas || []).map(t => `<li>${esc(t.tentativa)}: HTTP ${t.http}${t.errno !== null && t.errno !== undefined ? " · código " + esc(String(t.errno)) : ""}${t.mensagem ? " · " + esc(t.mensagem) : ""}${(t.campos && t.campos.length) ? "<br><small>campos que a 99 devolveu: " + t.campos.map(esc).join(", ") + "</small>" : ""}</li>`).join("");
   cx.innerHTML = `<div class="${r.ok ? "ok-msg" : "erro-msg"}"><b>${esc(r.resumo || "")}</b> (${esc(r.ambiente)})<ul>${linhas}</ul>${r.sem_loja ? "<small>Sem o ID da loja: isto conferiu só o APPID e o segredo.</small><br>" : ""}${r.ok ? "" : "<small>Essa é a resposta crua da 99. Me manda esses números que eu digo o que falta.</small>"}</div>`;
 }
 async function n9Chamar(url, corpo){

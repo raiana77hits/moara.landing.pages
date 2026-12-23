@@ -55,7 +55,7 @@ STATIC = os.path.join(BASE, "static")
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or "8765")
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "20a"     # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "20b"     # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = ("nuvemshop", "ifood", "99food")
 
@@ -1243,7 +1243,9 @@ def _n99_tentativa(nome, caminho, params):
     dados = r.get("data") if isinstance(r.get("data"), dict) else {}
     return {"tentativa": nome, "http": codigo, "errno": errno,
             "mensagem": str(r.get("errmsg") or r.get("msg") or r.get("message") or r.get("texto") or "")[:200],
-            "veio_token": bool(dados.get("access_token") or dados.get("token")),
+            # só os NOMES dos campos que a 99 devolveu, nunca os valores: é assim que descobrimos como o
+            # token se chama sem o segredo nem o token aparecerem na tela.
+            "campos": sorted(dados.keys())[:12],
             "ok": codigo == 200 and errno in (0, "0")}
 
 
