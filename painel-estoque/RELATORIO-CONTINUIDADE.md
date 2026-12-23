@@ -165,3 +165,33 @@ Sequência completa que funciona, para repetir num aplicativo de produção:
 **Próximo passo:** os comandos de item e estoque (lado Grocery, ex. `/v1/item/setStockSync`). Para não
 chutar nomes de endpoint, baixar o `.yaml` da documentação do portal: Common > Integration Guide >
 API Reference > "Download the YAML zip file". `N99_ENVIO_LIBERADO` continua `False`.
+
+### Comandos da API da 99 (Grocery) — do arquivo oficial, 23/12/2026
+Trechos do `99Compras.yaml` oficial (portal > Common > Integration Guide > API Reference >
+"Download the YAML zip file") guardados em `painel-estoque/referencia/99-grocery-endpoints.yaml`.
+`servers.url` confirma **`https://openapi.99food.com`**.
+
+| O que fazer | Comando |
+|---|---|
+| Ler o cardápio | `POST /v3/item/item/menu` |
+| Preço e disponibilidade | `POST /v3/item/item/updateItems` |
+| Estoque | `POST /v1/item/item/setStock` |
+| Ver se a tarefa terminou | `GET /v3/item/item/getGroceryMenuTaskInfo` |
+| Apagar itens / categorias | `POST /v3/item/item/delItem` · `delCate` |
+
+- O token vai **no corpo JSON, no campo `auth_token`** (não é cabeçalho).
+- `updateItems`: item com `app_item_id`, `upc` (código de barras, até 14 dígitos), `item_name` (até 50),
+  `price` **inteiro em centavos** e `status` (**1 = disponível, 2 = indisponível**). Opcionais: `short_desc`
+  (até 400), `head_img` (URL https da foto), `activity_price`, `item_tags`. É assíncrono: devolve `data.taskID`.
+- `setStock`: `stock_list` com `app_item_id` e `stock`. **Só para Grocery.** Limite no arquivo: 1 envio por
+  loja a cada 10 minutos. A página web do portal mostra outro nome (`setStockSync`), 1 por minuto, até 2000
+  itens. **Divergência entre o arquivo e a página: confirmar com o suporte antes de programar o envio.**
+- `status` 1/2 confirma que **a disponibilidade pode ser mudada pela API** — é o caminho para destravar os
+  192 itens com estoque que estão "Indisponível".
+
+**Problema achado (23/12):** todo comando da API endereça o item pelo `app_item_id`, e no catálogo baixado
+em 16/12 a coluna "ID do item personalizado" está **vazia nos 769 itens** (conferido item a item). As
+planilhas que criaram o catálogo não preencheram "ID externo". Então hoje a API não tem como apontar para
+um item que já existe, e mandar `updateItems` com o EAN como `app_item_id` provavelmente **criaria itens
+novos**, duplicando o catálogo. Antes de qualquer envio: ler o cardápio com `POST /v3/item/item/menu` e ver
+o que a 99 devolve como identificador.

@@ -1,0 +1,138 @@
+# Trechos copiados do arquivo oficial 99Compras.yaml (zip "Download the YAML zip file",
+# portal da 99, Common > Integration Guide > API Reference). Lido em 23/12/2026.
+# Arquivo completo: 209007 bytes, 4894 linhas, openapi 3.0.3, "99Compras API" 1.0.0.
+# Numeros de linha = posicao no arquivo original (contando do 0).
+
+# linhas 26-27
+servers:
+  - url: https://openapi.99food.com
+
+# ---- linhas 4398-4515: /v3/item/item/updateItems (POST) ----
+  /v3/item/item/updateItems:
+    post:
+      tags: [Menu API]
+      summary: Batch Add/Update Grocery Items
+      description: |
+        The Batch Add/Update Grocery Items endpoint allows Partners to add or update multiple grocery items in a store's menu. This operation is asynchronous and returns a task Id for tracking.
+
+        **Promotion Note:**
+        To set a promotion, use the `activity_price` key. The difference between `price` and `activity_price` must be >= 1%. To remove a promotion, adjust the values and re-submit. 
+        *Promotions are NOT permitted for items tagged as TOBACCO.*
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [auth_token, item_list]
+              properties:
+                auth_token:
+                  type: string
+                  description: The auth token for the shop
+                item_list:
+                  type: array
+                  description: The array of items to add/update
+                  items:
+                    type: object
+                    required: [app_item_id, upc, item_name, price, status]
+                    properties:
+                      app_item_id:
+                        type: string
+                        description: ID for the item provided by the store. Must be unique.
+                      upc:
+                        type: string
+                        description: The barcode or UPC of the item. Max 14 digits.
+                      app_external_id:
+                        type: string
+                        description: Free-form text/json field reserved for the Grocery's use.
+                      item_name:
+                        type: string
+                        description: Item name to be displayed. Max length 50 characters.
+                      short_desc:
+                        type: string
+                        description: An optional description for the item. Max 400 chars.
+                      head_img:
+                        type: string
+                        description: URL for the item's image (SSL, <10MB, min 150px, max 3000px, JPEG/PNG).
+                      price:
+                        type: integer
+                        description: The price to charge (lowest denomination, e.g. cents).
+                      activity_price:
+                        type: integer
+                        description: The discounted price. DiDiFood does not recognize '0' as valid.
+                      item_tags:
+                        type: array
+                        items:
+                          type: integer
+                        description: "Tags: 1=TOBACCO, 2=WINE, 4=SEX PRODUCT."
+                      status:
+                        type: integer
+                        description: "Status in C-App: 1=Available, 2=Unavailable."
+                      sold_info_intl:
+                        (horarios de venda; ver arquivo completo)
+      responses:
+        "200":
+              examples:
+                success:
+                  value:
+                    errno: 0
+                    errmsg: "ok"
+                    data:
+                      taskID: 5764653688083579443
+                      status: 0
+
+# ---- linhas 4616-4654: /v1/item/item/setStock (POST) ----
+  /v1/item/item/setStock:
+    post:
+      tags: [Menu API]
+      summary: Stock API
+      description: |
+        The Stock API endpoint gives you the ability to update the stock available for a certain item.
+        ATTENTION: This function is only available for Grocery Stores (convenience stores, supermarkets, etc) and NOT available for restaurants.
+
+        **Endpoint limitations:** Once per store every 10 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [auth_token, stock_list]
+              properties:
+                auth_token:
+                  type: string
+                  description: The auth token for the shop.
+                stock_list:
+                  type: array
+                  items:
+                    type: object
+                    required: [app_item_id, stock]
+                    properties:
+                      app_item_id:
+                        type: string
+                        description: The unique ID for a certain item.
+                      stock:
+                        type: integer
+                        description: The item stock amount.
+            example:
+              stock_list:
+                - app_item_id: "Hamburguesas01"
+                  stock: 10
+                - app_item_id: "Hamburguesas02"
+                  stock: 20
+      # resposta de sucesso: data.taskID ; erros 10001, 10002, 13408, 13409, 13410
+
+# OBS: "setStockSync" NAO aparece em nenhuma linha do arquivo (0 ocorrencias).
+# A pagina web do portal (Grocery > Menu API > Stock API) mostra /v1/item/item/setStockSync,
+# limite 1 vez por minuto e lista de no maximo 2000. O arquivo diz /v1/item/item/setStock,
+# 1 vez a cada 10 minutos, sem limite de tamanho escrito.
+
+# Lista de todos os comandos do arquivo (linha | metodo | caminho | tag | resumo) - Menu API:
+# 3959 POST /v3/item/item/uploadGrocery | Upload Store Menu Details
+# 4126 GET  /v3/item/item/getGroceryMenuTaskInfo | Get Grocery Menu Task Info (status 0 fila, 1 ok, 2 falhou, 3 retry, 4 rodando)
+# 4336 POST /v3/item/item/menu | Get Full Menu Detail
+# 4399 POST /v3/item/item/updateItems | Batch Add/Update Grocery Items
+# 4518 POST /v3/item/item/delCate | Batch Delete Multiple Categories
+# 4570 POST /v3/item/item/delItem | Delete Multiple Items
+# 4617 POST /v1/item/item/setStock | Stock API
+# 4721 POST /v1/promo/promo/uploadGrocery | Upload Grocery Promo Activity
