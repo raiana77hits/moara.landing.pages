@@ -14,7 +14,7 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 ## 2. O sistema
 - Painel local `painel-estoque/` (Python stdlib + SQLite + HTML/JS estático), em `127.0.0.1:8765` no PC dela (Windows); celular via Tailscale.
 - Escopo: controle de estoque, integrado a Nuvemshop, iFood (API de Item, homologada, loja real com travas) e 99Food.
-- Repositório: `raiana77hits/moara.landing.pages`, branch `claude/admiring-euler-upix5g` (tudo commitado e enviado). Entregas em zip cumulativos; último: v9.63 (programa versão 16).
+- Repositório: `raiana77hits/moara.landing.pages`, branch `claude/admiring-euler-upix5g` (tudo commitado e enviado). Entregas em zip cumulativos; último: v9.60 (programa versão 13).
 - Testes usam bancos temporários (variáveis PAINEL_DB, PAINEL_CONFIG, PAINEL_PORTA) e Playwright.
 
 ## 3. O que já foi feito
@@ -37,21 +37,6 @@ Nenhuma senha, token ou chave está neste documento (e nunca devem ser pedidos o
 
 **Catálogo iFood profissional (diagnóstico, nada implementado)**
 - `painel-estoque/DIAGNOSTICO-CATALOGO-IFOOD.md` (seções 1–12). Exportação de 27/11 (2.787 itens): 51% sem descrição, 38% sem foto, 31% sem marca, 29% nomes em maiúsculas, 10% com abreviação, 29 códigos fora do padrão.
-
-**99Food — catálogo novo do zero (v9.61, 11/12)**
-- Ela apagou o catálogo antigo no portal da 99 e criou **29 categorias novas** (lista fixa em `CATEGORIAS_99`, no `painel.py`). O nome tem de ser idêntico ao do portal.
-- `static/n99_categorias_map.json` reescrito: 34 nomes antigos → as 29 novas. Nomes genéricos das 14 categorias intermediárias (ex.: "Cozinha e Mesa", "Embalagens") **não** foram mapeados de propósito: caem na lista de conferir em vez de ir para a categoria errada.
-- Trava `_cat99_nova`: categoria fora das 29 vira vazio e o produto sai marcado para revisão.
-- Nova seção na aba 99 do diálogo "Planilhas dos apps": **Montar o catálogo da 99 do zero**. Mostra quantos produtos estão prontos, quantos vieram com a categoria do catálogo antigo, quantos foram deduzidos pelo nome e quantos ficaram sem categoria.
-- Três rotas novas: `/api/n99/novo/previa`, `/api/n99/novo.xlsx` (`teste=1` gera só 5 itens) e `/api/n99/novo-revisar.csv` (lista do que precisa conferir).
-- Só entram produtos **contados** (`conferido_em` preenchido), com código de barras válido e preço; preço = Gestor Z ÷ 0,70.
-- `importar_n99_catalogo` agora grava `backups/n99_classificacao_AAAAMMDD_HHMMSS.csv` **antes** do `DELETE FROM n99_catalogo`, para não perder a classificação dos 2.744 produtos. Mesmo assim: **não importar catálogo vazio da 99 no painel**.
-- `static/n99_treino.csv` adaptado às 29 categorias: os 14 rótulos antigos eram mais grossos (ex.: "Cozinha e Mesa" virou cinco categorias), então o rótulo antigo passou a servir de contexto e regras de palavra-chave escolhem a categoria nova dentro dele. Aproveitados **2.286 de 2.744** exemplos (antes só ~277 sobreviviam ao filtro), com exemplos em todas as 29. Script que fez a conversão: `ferramentas/remapear_treino_99.py` (refaça por lá se as categorias da 99 mudarem).
-- Teste da dedução por nome com catálogo vazio: 19 de 20 produtos inventados foram para a categoria certa; o único erro saiu com confiança "média", ou seja, cai na lista de conferir em vez de ir errado.
-- **v9.62 (11/12, depois do teste real):** o teste de 5 itens no portal mostrou 4 produtos com categoria em branco e 1 errado ("A vence maridão multiuso" como Papel Higiênico). Causa: a lista de treino antiga. Correções: (a) categoria é obrigatória na 99, então item sem categoria **não entra mais na planilha** — vai só para a lista de conferir, marcado "FORA DA PLANILHA - escreva a categoria"; (b) a planilha de teste passou a trazer 5 produtos de **categorias diferentes**, em vez dos 5 primeiros em ordem alfabética; (c) a tela mostra quantos entram na planilha, não o total contado. Programa versão 15, tela 9.16.
-- **v9.63 (11/12, 2º teste real):** o 2º teste veio com as 5 categorias preenchidas, mas 2 erradas ("Abafador de hambúrguer" como Sacos e Sacolas, "Abridor de coco" como Lavanderia — o "coco" casou com "sabão de coco"). O palpite por parecença não basta. Novidades: (a) `_REGRAS_99`, tabela de palavras-chave que decide a categoria **antes** do palpite (ex.: VASSOURA, MARMITEX, ABRACADEIRA, INSETICIDA); (b) palavras que servem para dois mundos (PRATO, COPO, POTE, BANDEJA, FORMA...) contam só como palpite, nunca como certeza, e a parecença tem preferência sobre elas; (c) `_cat99_nova` passou a comparar **sem acento e sem pontuação** — antes "Utensilios" não achava "Utensílios" e o painel teria escrito nomes de categoria que a 99 não tem. Medição contra os 2.744 produtos do catálogo antigo: a regra decide 52% deles, e 86,3% desses batem com a classificação antiga (o resto é quase todo caso em que a regra está mais certa, como lixeira e bacia). Teste com 20 produtos reais: 20 acertos. Programa versão 16, tela 9.17.
-- Se faltar o modelo `.xlsx` em `static/modelos/`, o painel agora diz qual arquivo falta e onde baixar, em vez de dar erro técnico. Lembrete: `static/modelos/*.xlsx` existe só no PC dela (é gitignorado) — não procurar no repositório.
-- Testado aqui com banco temporário: prévia 200, CSV de conferência 200, planilha com preço ÷ 0,70 correto, categorias mapeadas, produto desconhecido indo para conferência. A geração do `.xlsx` em si não pôde ser testada no container (falta o modelo).
 
 ## 4. Achados importantes (relatório do portal iFood Developer, 4/12)
 - `details.imageUrl` e `details.description` existem, sem regras de formato, tamanho ou HTTPS.
@@ -119,3 +104,27 @@ Lembrete ao meio-dia, botão único "Atualizar estoque nos apps", alertas de div
 
 ## 7. Como retomar
 Abrir esta sessão (https://claude.ai/code/session_01QqojUfujzTNRhp1bAwsWBV) ou colar este arquivo numa sessão nova, e responder as perguntas da seção 5.
+
+## 8. Versão 20a — conectar o painel à API da 99Food (23/12/2026)
+Partiu da versão 20 (commit `5e3e8ff`), que é a que a Rai roda. **Não** partiu da 21, de propósito:
+a 21 traz o bloqueio técnico de saída para a internet da Etapa 1A, que impediria o teste de conexão.
+
+No diálogo **99Food (API)** entrou a seção **"1. Conectar o painel à API da 99Food"** (a lista rápida virou "2."):
+endereço da API, escolha entre aplicativo de teste e real, APPID, App Secret e ID da loja (`app_shop_id`),
+com os botões **Salvar e testar** e **Só testar**.
+
+No `painel.py`:
+- `n99_base()` lê `n99_base_url` do `config.json` (ou `N99_API_BASE` do ambiente). A 99 não publica esse
+  endereço fora do portal dela, por isso ele é um campo e não uma constante.
+- `_n99_http()` e `_n99_tentativa()`: GET de leitura, devolvem só código HTTP, `errno` e mensagem. O token
+  que a 99 devolve **não** vai para a tela, só um `veio_token` verdadeiro/falso.
+- `testar_n99()` chama `/v1/auth/authtoken/get` do jeito que a documentação da 99 manda (app_secret direto);
+  se a 99 recusar, tenta de novo assinando com `n99_assinar` e mostra as duas respostas.
+- `conectar_n99()` grava as chaves no `config.json` (chmod 600) e já testa. Chaves em branco não apagam as salvas.
+- `estado_n99()` agora devolve também o ambiente escolhido, o endereço e os 6 últimos dígitos do APPID e da loja.
+  O segredo continua só como ✓ ou —, nunca o valor.
+
+`N99_ENVIO_LIBERADO` continua `False`: isto é só conferência de conexão, não envia nada para o cardápio.
+
+**Falta:** o endereço da API. Precisa ser copiado da documentação dentro do portal da 99 (Plataforma Aberta).
+Sem ele o teste responde com um aviso explicando onde achar.

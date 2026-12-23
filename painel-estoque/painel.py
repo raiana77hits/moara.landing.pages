@@ -55,7 +55,7 @@ STATIC = os.path.join(BASE, "static")
 PORTA = int(os.environ.get("PAINEL_PORTA") or os.environ.get("PORT") or "8765")
 HOST = os.environ.get("PAINEL_HOST", "127.0.0.1")
 SESSAO_DIAS = 30
-VERSAO_SERVIDOR = "16"     # a tela compara com este número para detectar janela antiga aberta
+VERSAO_SERVIDOR = "20a"     # a tela compara com este número para detectar janela antiga aberta
 
 CANAIS = ("nuvemshop", "ifood", "99food")
 
@@ -246,7 +246,8 @@ def conectar():
         con.execute("UPDATE produtos SET preco_gz=preco WHERE origem='gestorz' AND preco > 0")
         con.commit()
     for col, tipo in (("estimado", "REAL"), ("est_aviso", "TEXT"), ("categoria_id", "TEXT"),
-                      ("categoria_nome", "TEXT"), ("ifood_depto", "TEXT"), ("ifood_cat", "TEXT"), ("descricao", "TEXT")):
+                      ("categoria_nome", "TEXT"), ("ifood_depto", "TEXT"), ("ifood_cat", "TEXT"), ("descricao", "TEXT"),
+                      ("arquivado", "INTEGER DEFAULT 0"), ("arquivado_em", "TEXT")):
         if col not in colunas:
             con.execute(f"ALTER TABLE produtos ADD COLUMN {col} {tipo}")
         con.commit()
@@ -751,6 +752,50 @@ def testar_ifood(amb):
     return r
 
 
+def testar_leitura_ifood(amb):
+    """SÓ LEITURA: confere se o iFood deixa ler o catálogo (e o estoque) pela API. Não grava nada."""
+    amb = "real" if amb == "real" else "teste"
+    tok = ifood_token(amb)
+    cfg = ifood_config(amb)
+    loja = cfg["merchant_id"]
+    if not loja:
+        codigo, lojas = _ifood_http("GET", "/merchant/v1.0/merchants", token=tok)
+        if codigo == 200 and isinstance(lojas, list) and len(lojas) == 1:
+            loja = str(lojas[0]["id"])
+    if not loja:
+        raise ValueError("Informe o ID da loja (merchant) na tela de conexão do iFood e salve.")
+    passos = []
+
+    def passo(nome, caminho):
+        codigo, r = _ifood_http("GET", caminho, token=tok)
+        passos.append({"passo": nome, "codigo": codigo,
+                       "msg": "" if codigo == 200 else str((r.get("error") or {}).get("message") or r.get("message") or r)[:160]})
+        return codigo, r
+    cod, cats = passo("Listar catálogos", f"/catalog/v2.0/merchants/{loja}/catalogs")
+    itens = estoque_visto = 0
+    exemplo = None
+    if cod == 200 and isinstance(cats, list) and cats:
+        cid = cats[0].get("catalogId") or cats[0].get("id")
+        cod2, cc = passo("Ler categorias e itens", f"/catalog/v2.0/merchants/{loja}/catalogs/{cid}/categories?includeItems=true")
+        if cod2 == 200 and isinstance(cc, list):
+            primeiro = None
+            for c in cc:
+                for it in (c.get("items") or []):
+                    itens += 1
+                    primeiro = primeiro or it
+            if primeiro:
+                exemplo = {"nome": str(primeiro.get("name") or "")[:50], "status": primeiro.get("status"),
+                           "preco": (primeiro.get("price") or {}).get("value")}
+                pid = primeiro.get("productId") or (primeiro.get("id"))
+                if pid:
+                    cod3, inv = passo("Ler estoque de 1 produto", f"/catalog/v2.0/merchants/{loja}/inventory/{pid}")
+                    if cod3 == 200:
+                        estoque_visto = 1
+                        exemplo["estoque"] = inv.get("amount", inv.get("stock", inv)) if isinstance(inv, dict) else inv
+    return {"ok": True, "ambiente": amb, "passos": passos, "itens_lidos": itens,
+            "le_estoque": bool(estoque_visto), "exemplo": exemplo}
+
+
 def ifood_item_corpo(p, divisor=0.70, com_detalhes=False):
     """Um produto do painel no formato da API de Item do iFood (POST /item/v1.0/ingestion).
     Devolve (corpo, avisos). Campos: barcode e name são obrigatórios; o resto é opcional.
@@ -1145,13 +1190,105 @@ def n99_config(ambiente="teste"):
             "app_secret": cfg.get(pre + "app_secret", ""), "app_shop_id": cfg.get(pre + "app_shop_id", "")}
 
 
+def n99_base():
+    """Endereço da API da 99. Vem do config.json porque a 99 só publica esse endereço dentro do portal dela."""
+    return (os.environ.get("N99_API_BASE") or str(_ler_config_bruto().get("n99_base_url", "")).strip()).rstrip("/")
+
+
 def estado_n99():
-    """Só mostra se cada dado existe (✔ ou —). Nunca devolve o valor."""
-    r = {"envio_liberado": N99_ENVIO_LIBERADO}
+    """Só mostra se cada dado existe (✔ ou —). Nunca devolve o valor do segredo."""
+    cfg = _ler_config_bruto()
+    r = {"envio_liberado": N99_ENVIO_LIBERADO, "endereco": n99_base(),
+         "ambiente": "real" if cfg.get("n99_ambiente") == "real" else "teste"}
     for amb in ("teste", "real"):
         c = n99_config(amb)
-        r[amb] = {"id": bool(c["app_id"]), "segredo": bool(c["app_secret"]), "loja": bool(c["app_shop_id"])}
+        r[amb] = {"id": bool(c["app_id"]), "segredo": bool(c["app_secret"]), "loja": bool(c["app_shop_id"]),
+                  "id_fim": c["app_id"][-6:] if c["app_id"] else "", "loja_fim": c["app_shop_id"][-6:] if c["app_shop_id"] else ""}
     return r
+
+
+def _n99_http(caminho, params):
+    """GET de leitura na API da 99. Devolve (código, resposta). O segredo vai só para a 99, nunca para o log."""
+    base = n99_base()
+    if not base:
+        raise ValueError("Falta o endereço da API da 99. Copie do portal da 99 (Plataforma Aberta > documentação) "
+                         "e escreva no campo “Endereço da API” aqui nesta tela.")
+    if not base.startswith("https://"):
+        raise ValueError("O endereço da API precisa começar com https://")
+    url = base + caminho + "?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, method="GET", headers={
+        "Accept": "application/json", "User-Agent": "Painel de Estoque"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            bruto = resp.read()
+            try:
+                return resp.status, json.loads(bruto or b"{}")
+            except ValueError:
+                return resp.status, {"texto": bruto[:400].decode("utf-8", "replace")}
+    except urllib.error.HTTPError as e:
+        bruto = e.read()
+        try:
+            return e.code, json.loads(bruto or b"{}")
+        except ValueError:
+            return e.code, {"texto": bruto[:400].decode("utf-8", "replace")}
+    except urllib.error.URLError as e:
+        raise ValueError("Não consegui falar com o endereço %s (%s). Confira o endereço e a internet." % (base, e.reason))
+
+
+def _n99_tentativa(nome, caminho, params):
+    """Uma tentativa de leitura. Guarda só o código e a mensagem da 99: o token em si não é devolvido à tela."""
+    codigo, r = _n99_http(caminho, params)
+    r = r if isinstance(r, dict) else {"texto": str(r)[:200]}
+    errno = r.get("errno", r.get("code"))
+    dados = r.get("data") if isinstance(r.get("data"), dict) else {}
+    return {"tentativa": nome, "http": codigo, "errno": errno,
+            "mensagem": str(r.get("errmsg") or r.get("msg") or r.get("message") or r.get("texto") or "")[:200],
+            "veio_token": bool(dados.get("access_token") or dados.get("token")),
+            "ok": codigo == 200 and errno in (0, "0")}
+
+
+def testar_n99(amb=None):
+    """SÓ LEITURA: pede à 99 o token de acesso da loja (/v1/auth/authtoken/get). Não muda nada no cardápio.
+    A documentação da 99 manda o app_secret direto nesse endereço; se a 99 recusar, tenta de novo assinando."""
+    amb = "real" if amb == "real" else "teste"
+    c = n99_config(amb)
+    faltando = [n for n, v in (("APPID", c["app_id"]), ("App Secret", c["app_secret"]), ("ID da loja", c["app_shop_id"])) if not v]
+    if faltando:
+        raise ValueError("Falta preencher: " + ", ".join(faltando) + ".")
+    base_params = {"app_id": c["app_id"], "app_shop_id": c["app_shop_id"], "timestamp": str(int(time.time()))}
+    tentativas = [_n99_tentativa("app_secret direto", "/v1/auth/authtoken/get", dict(base_params, app_secret=c["app_secret"]))]
+    if not tentativas[0]["ok"]:
+        assinado = dict(base_params)
+        assinado["sign"] = n99_assinar(base_params, c["app_secret"])
+        tentativas.append(_n99_tentativa("assinado (sign)", "/v1/auth/authtoken/get", assinado))
+    ok = any(t["ok"] for t in tentativas)
+    return {"ok": ok, "ambiente": amb, "endereco": n99_base(), "tentativas": tentativas,
+            "envio_liberado": N99_ENVIO_LIBERADO,
+            "resumo": "A 99 respondeu e aceitou as chaves." if ok else "A 99 respondeu, mas não aceitou as chaves (veja o código abaixo)."}
+
+
+def conectar_n99(d):
+    """Guarda as chaves da 99 no config.json (só neste computador) e confere a conexão. Não envia produto nenhum."""
+    amb = "real" if d.get("ambiente") == "real" else "teste"
+    dados = _ler_config_bruto()
+    pre = "n99_" + amb + "_"
+    for campo in ("app_id", "app_secret", "app_shop_id"):
+        v = str(d.get(campo) or "").strip()
+        if v:
+            dados[pre + campo] = v
+    base = str(d.get("base_url") or "").strip().rstrip("/")
+    if base:
+        if not base.startswith("https://"):
+            raise ValueError("O endereço da API precisa começar com https://")
+        dados["n99_base_url"] = base
+    dados["n99_ambiente"] = amb
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(dados, f, indent=2, ensure_ascii=False)
+    try:
+        os.chmod(CONFIG_PATH, 0o600)
+    except OSError:
+        pass
+    return testar_n99(amb)
 
 
 def n99_item(p, divisor=0.70):
@@ -1788,10 +1925,12 @@ def previa_publicar(con, dia=""):
         "SELECT id_externo, COUNT(*) FROM canais WHERE canal='nuvemshop' GROUP BY id_externo")}
     itens, sem_estoque, sem_foto, varias, sem_preco = [], [], [], [], []
     vistos = set()
+    total = con.execute("SELECT COUNT(DISTINCT k.id_externo) " + base).fetchone()[0]
     if dia:
+        filtro, args = ("", ()) if dia == "todos" else (" AND substr(p.conferido_em,1,10)=?", (dia,))
         for r in con.execute(
                 "SELECT p.id pid, p.nome, p.sku, p.estoque, k.preco AS preco, p.foto_url, k.id_externo prod_site " + base +
-                " AND substr(p.conferido_em,1,10)=? ORDER BY p.nome", (dia,)):
+                filtro + " ORDER BY p.nome", args):
             if r["prod_site"] in vistos:
                 continue
             vistos.add(r["prod_site"])
@@ -1807,7 +1946,7 @@ def previa_publicar(con, dia=""):
                 itens.append({"pid": r["pid"], "nome": r["nome"], "sku": r["sku"], "estoque": r["estoque"],
                               "preco": r["preco"], "prod_site": int(r["prod_site"]),
                               "foto": r["foto_url"]})
-    return {"dia": dia, "dias": dias, "para_publicar": len(itens), "sem_estoque": len(sem_estoque),
+    return {"dia": dia, "dias": dias, "total_ocultos": total, "para_publicar": len(itens), "sem_estoque": len(sem_estoque),
             "sem_foto": len(sem_foto), "varias_variacoes": len(varias), "sem_preco": len(sem_preco),
             "revisar": {"sem_preco": sem_preco[:8], "sem_estoque": sem_estoque[:8], "sem_foto": sem_foto[:8], "varias": varias[:8]},
             "limite": MAX_PUBLICAR, "itens": itens}
@@ -2026,6 +2165,545 @@ def desfazer_ocultar(arquivo, quem, progresso):
     return {"gravados": feitos, "pulados": 0, "falharam": falharam[:10], "backup": None}
 
 
+# ------------------------------------------------ preço (e estoque) no site (Nuvemshop)
+# Preço do site = preço oficial do Gestor Z (preco_gz), sem dividir. Prévia -> backup -> gravar -> conferir -> desfazer.
+MAX_PRECO_SITE = 300
+
+
+def previa_precos_site(con, modo="preco"):
+    """Produtos ligados ao site cujo preço difere do Gestor Z. modo 'preco_estoque' também acerta o estoque dos contados."""
+    modo = "preco_estoque" if modo == "preco_estoque" else "preco"
+    itens, iguais, sem_gz, varias = [], 0, 0, 0
+    for r in con.execute(
+            "SELECT p.id pid, p.nome, p.sku, p.preco_gz, p.estoque, p.estimado, k.id_externo prod_site, k.id_variacao var_site, "
+            "k.preco site_preco, k.estoque site_est, k.status, m.n FROM produtos p JOIN canais k ON k.produto_id=p.id "
+            "AND k.canal='nuvemshop' JOIN (SELECT produto_id, COUNT(*) n FROM canais WHERE canal='nuvemshop' "
+            "GROUP BY produto_id) m ON m.produto_id=p.id ORDER BY p.nome"):
+        if r["n"] > 1:
+            varias += 1
+            continue
+        gz = r["preco_gz"]
+        if gz is None or gz <= 0:
+            sem_gz += 1
+            continue
+        mudou_preco = r["site_preco"] is None or abs(float(r["site_preco"]) - float(gz)) >= 0.005
+        contado = r["estoque"] is not None
+        est_para = None
+        if modo == "preco_estoque" and contado:
+            # vale o estoque ESTIMADO de hoje (contagem + notas - vendas), nunca a contagem antiga
+            est = r["estimado"] if r["estimado"] is not None else r["estoque"]
+            if est <= 0 and r["estoque"] > 0:
+                alvo = None                     # estimado zerou: confira na prateleira, não zero o site
+            else:
+                alvo = max(0, int(round(est)))
+            if alvo is not None and (r["site_est"] or "").strip() != str(alvo):
+                est_para = alvo
+        if not mudou_preco and est_para is None:
+            iguais += 1
+            continue
+        itens.append({"pid": r["pid"], "nome": str(r["nome"] or ""), "sku": str(r["sku"] or ""),
+                      "prod_site": int(r["prod_site"]), "var_site": int(r["var_site"]),
+                      "preco_de": r["site_preco"], "preco_para": round(float(gz), 2) if mudou_preco else None,
+                      "est_de": (r["site_est"] or "ilimitado"), "est_para": est_para,
+                      "contado": contado, "publicado": r["status"] == "Publicado"})
+    return {"modo": modo, "mudancas": len(itens), "ja_certos": iguais, "sem_preco_gz": sem_gz,
+            "varias_variacoes": varias, "limite": MAX_PRECO_SITE, "itens": itens}
+
+
+def _salvar_backup_precos(linhas):
+    os.makedirs(backups_dir(), exist_ok=True)
+    nome = f"precosite_{datetime.now():%Y%m%d_%H%M%S}.csv"
+    with open(os.path.join(backups_dir(), nome), "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["produto_site", "variacao_site", "sku", "nome", "preco_antes", "preco_para", "est_antes", "est_para"])
+        w.writerows(linhas)
+    return nome
+
+
+def listar_backups_precos():
+    if not os.path.isdir(backups_dir()):
+        return []
+    saida = []
+    for nome in sorted(os.listdir(backups_dir()), reverse=True):
+        if nome.startswith("precosite_") and nome.endswith(".csv") and not nome.endswith(".desfeito.csv") \
+                and not nome.startswith("precosite_desfazer_"):
+            caminho = os.path.join(backups_dir(), nome)
+            with open(caminho, encoding="utf-8-sig") as f:
+                qtd = max(0, sum(1 for _ in f) - 1)
+            saida.append({"arquivo": nome, "itens": qtd, "quando": datetime.fromtimestamp(
+                os.path.getmtime(caminho)).strftime("%Y-%m-%d %H:%M")})
+    return saida
+
+
+def _patch_precos(cfg, lista, progresso):
+    """lista: [(prod, var, preco|None, estoque|None)] -> {var: erro ou None}. Usa PATCH /products/stock-price (50 por chamada)."""
+    resultado, feitos = {}, 0
+    for ini in range(0, len(lista), 50):
+        pedaco = lista[ini:ini + 50]
+        por_prod, corpo = {}, []
+        for prod, var, preco, est in pedaco:
+            if prod not in por_prod:
+                por_prod[prod] = {"id": prod, "variants": []}
+                corpo.append(por_prod[prod])
+            v = {"id": var}
+            if preco is not None:
+                v["price"] = f"{float(preco):.2f}"
+            if est is not None:
+                v["inventory_levels"] = [{"stock": est}]
+            por_prod[prod]["variants"].append(v)
+        resp = _nuvem(cfg, "PATCH", "/products/stock-price", corpo)
+        ok = {}
+        for prod in (resp if isinstance(resp, list) else []):
+            for v in prod.get("variants") or []:
+                ok[v.get("id")] = None if v.get("success") else (str(v.get("errors") or "recusado")[:120])
+        for _, var, _, _ in pedaco:
+            resultado[var] = ok.get(var, "sem resposta da loja")
+        feitos += len(pedaco)
+        progresso(f"Gravando na loja: {feitos} de {len(lista)}")
+        time.sleep(1.5)
+    return resultado
+
+
+def aplicar_precos_site(modo, vids, quem, progresso):
+    cfg = _exigir_nuvemshop()
+    quer = {int(v) for v in vids}
+    if not quer:
+        raise RuntimeError("Nada para gravar.")
+    if len(quer) > MAX_PRECO_SITE:
+        raise RuntimeError(f"Por segurança, grave no máximo {MAX_PRECO_SITE} por vez.")
+    con = conectar()
+    try:
+        progresso("Lendo a loja para conferir o estado atual…")
+        sync_nuvemshop(con)
+        plano = {i["var_site"]: i for i in previa_precos_site(con, modo)["itens"]}
+        escolhidos = [plano[v] for v in quer if v in plano]
+        pulados = len(quer) - len(escolhidos)
+        if not escolhidos:
+            return {"gravados": 0, "pulados": pulados, "falharam": [], "backup": None}
+        backup = _salvar_backup_precos([[i["prod_site"], i["var_site"], i["sku"], i["nome"],
+                                         "" if i["preco_de"] is None else i["preco_de"],
+                                         "" if i["preco_para"] is None else i["preco_para"],
+                                         i["est_de"], "" if i["est_para"] is None else i["est_para"]] for i in escolhidos])
+        resultado = _patch_precos(cfg, [(i["prod_site"], i["var_site"], i["preco_para"], i["est_para"]) for i in escolhidos], progresso)
+        progresso("Conferindo na loja o que foi gravado…")
+        sync_nuvemshop(con)
+        atual = {int(r["id_variacao"]): r for r in con.execute(
+            "SELECT id_variacao, preco, estoque FROM canais WHERE canal='nuvemshop'")}
+        gravados, falharam = 0, []
+        for i in escolhidos:
+            a = atual.get(i["var_site"])
+            bate_preco = i["preco_para"] is None or (a and a["preco"] is not None and abs(float(a["preco"]) - i["preco_para"]) < 0.005)
+            bate_est = i["est_para"] is None or (a and str(a["estoque"]) == str(i["est_para"]))
+            if resultado.get(i["var_site"]) is None and bate_preco and bate_est:
+                gravados += 1
+                if i["preco_para"] is not None:
+                    con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                                (i["pid"], agora(), "preço no site", str(i["preco_de"]), f"{i['preco_para']:.2f}", quem or "painel"))
+                if i["est_para"] is not None:
+                    con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                                (i["pid"], agora(), "estoque no site", str(i["est_de"]), str(i["est_para"]), quem or "painel"))
+            else:
+                falharam.append(f"{i['nome']}: " + (resultado.get(i["var_site"]) or "o site não mostra o valor esperado"))
+        con.commit()
+        return {"gravados": gravados, "pulados": pulados, "falharam": falharam[:10], "backup": backup}
+    finally:
+        con.close()
+
+
+def desfazer_precos_site(arquivo, quem, progresso):
+    cfg = _exigir_nuvemshop()
+    if arquivo not in {b["arquivo"] for b in listar_backups_precos()}:
+        raise RuntimeError("Backup não encontrado.")
+    with open(os.path.join(backups_dir(), arquivo), encoding="utf-8-sig", newline="") as f:
+        linhas = list(csv.DictReader(f))
+    con = conectar()
+    try:
+        progresso("Lendo a loja para conferir o estado atual…")
+        sync_nuvemshop(con)
+        atual = {int(r["id_variacao"]): r for r in con.execute(
+            "SELECT id_variacao, preco, estoque FROM canais WHERE canal='nuvemshop'")}
+        lote, ilimitados, pulados = [], [], 0
+        for l in linhas:
+            var = int(l["variacao_site"]); a = atual.get(var)
+            if not a:
+                pulados += 1
+                continue
+            if l["preco_para"] != "" and (a["preco"] is None or abs(float(a["preco"]) - float(l["preco_para"])) >= 0.005):
+                pulados += 1                      # o preço mudou depois da gravação: não mexo
+                continue
+            preco = float(l["preco_antes"]) if (l["preco_para"] != "" and l["preco_antes"] != "") else None
+            est = None
+            if l["est_para"] != "" and str(a["estoque"]) == l["est_para"]:
+                if l["est_antes"] == "ilimitado":
+                    ilimitados.append((int(l["produto_site"]), var))
+                else:
+                    est = int(float(l["est_antes"]))
+            if preco is not None or est is not None:
+                lote.append((int(l["produto_site"]), var, preco, est))
+        falharam = []
+        resultado = _patch_precos(cfg, lote, progresso) if lote else {}
+        for prod, var in ilimitados:
+            try:
+                _nuvem(cfg, "PUT", f"/products/{prod}/variants/{var}", {"inventory_levels": [{"stock": ""}]})
+            except RuntimeError as e:
+                falharam.append(str(e)[:120])
+            time.sleep(1.0)
+        feitos = sum(1 for v in resultado.values() if v is None) + len(ilimitados) - len(falharam)
+        falharam += [f"variação {v}: {e}" for v, e in resultado.items() if e]
+        if not falharam and not pulados:
+            os.replace(os.path.join(backups_dir(), arquivo), os.path.join(backups_dir(), arquivo[:-4] + ".desfeito.csv"))
+        progresso("Relendo a loja…")
+        sync_nuvemshop(con)
+        return {"gravados": feitos, "pulados": pulados, "falharam": falharam[:10], "backup": None}
+    finally:
+        con.close()
+
+
+# ------------------------------------------------ um produto só: ativar / ocultar / cadastrar no site (Nuvemshop)
+def previa_item_site(con, pid):
+    """Situação de UM produto no site e o que dá para fazer. Não altera nada."""
+    pr = con.execute("SELECT id, nome, sku, estoque, estimado, foto_url, preco FROM produtos WHERE id=?", (pid,)).fetchone()
+    if not pr:
+        raise ValueError("Produto não encontrado.")
+    ks = con.execute("SELECT status, preco FROM canais WHERE produto_id=? AND canal='nuvemshop'", (pid,)).fetchall()
+    contado = pr["estoque"] is not None
+    hoje = None
+    if contado:
+        hoje = pr["estimado"] if pr["estimado"] is not None else pr["estoque"]
+        hoje = max(0, int(round(hoje)))
+    gz = con.execute("SELECT preco_gz FROM produtos WHERE id=?", (pid,)).fetchone()[0]
+    r = {"pid": pid, "nome": pr["nome"], "sku": pr["sku"] or "", "contado": contado, "estoque_hoje": hoje,
+         "foto": bool(pr["foto_url"]), "preco": None, "estado": "", "acao": "", "bloqueios": [],
+         "foto_painel": os.path.exists(os.path.join(fotos_dir(), f"{pid}.jpg")),
+         "preco_sugerido": (gz if gz and gz > 0 else pr["preco"]), "pode_foto": False, "pode_preco": False}
+    if not ks:
+        r["estado"] = "nao_esta"; r["preco"] = pr["preco"]
+        item = next((i for i in previa_cadastrar(con)["itens"] if i["pid"] == pid), None)
+        if item is None:
+            r["bloqueios"].append("Este produto não pode ser cadastrado agora: está inativo no painel, ou não foi contado à mão, nem vendeu no caixa, nem chegou em nota.")
+        else:
+            r["acao"] = "cadastrar"
+            r["categoria_id"] = item.get("categoria_id") or ""
+            r["categorias"] = categorias_lista(con)
+            if r["foto_painel"] and hoje and (pr["preco"] or 0) > 0 and "sem preço" not in item["faltas"]:
+                r["acao2"] = "cadastrar_ativar"
+            r["aviso"] = ("Vai ficar OCULTO no site depois de cadastrado." + (" Falta: " + ", ".join(item["faltas"]) + "." if item["faltas"] else ""))
+        return r
+    if len(ks) > 1:
+        r["estado"] = "varias"
+        r["bloqueios"].append("Tem várias variações no site. Ative direto na Nuvemshop.")
+        return r
+    k = ks[0]; r["preco"] = k["preco"]
+    r["pode_preco"] = not k["preco"] or k["preco"] <= 0
+    r["pode_foto"] = (not pr["foto_url"]) and r["foto_painel"]
+    if k["status"] == "Publicado":
+        r["estado"] = "publicado"; r["acao"] = "ocultar"
+        return r
+    r["estado"] = "oculto"
+    if not contado:
+        r["bloqueios"].append("Ainda não foi contado à mão.")
+    elif not hoje:
+        r["bloqueios"].append("Estoque de hoje é zero.")
+    if not k["preco"] or k["preco"] <= 0:
+        r["bloqueios"].append("Sem preço no site.")
+    if not pr["foto_url"]:
+        r["bloqueios"].append("Sem foto no site (use Enviar fotos primeiro).")
+    if not r["bloqueios"]:
+        r["acao"] = "ativar"
+    return r
+
+
+def aplicar_item_site(pid, acao, valor, quem, progresso):
+    cfg = _exigir_nuvemshop()
+    con = conectar()
+    try:
+        progresso("Lendo a loja para conferir o estado atual…")
+        sync_nuvemshop(con)
+        v = previa_item_site(con, pid)
+        if acao == "foto":
+            if not v["pode_foto"]:
+                raise RuntimeError("Não há foto nova do painel para enviar, ou o site já tem foto.")
+            return aplicar_fotos([pid], quem, progresso)
+        if acao == "preco":
+            if not v["pode_preco"]:
+                raise RuntimeError("O site já tem preço neste produto. Use Atualizar preço no site.")
+            novo = round(float(str(valor).replace(",", ".")), 2)
+            if not 0 < novo < 100000:
+                raise RuntimeError("Preço inválido.")
+            k = con.execute("SELECT id_externo, id_variacao FROM canais WHERE produto_id=? AND canal='nuvemshop'", (pid,)).fetchone()
+            backup = _salvar_backup_precos([[k["id_externo"], k["id_variacao"], v["sku"], v["nome"], "", novo, "", ""]])
+            progresso("Gravando o preço no site…")
+            _nuvem(cfg, "PUT", f"/products/{int(k['id_externo'])}/variants/{int(k['id_variacao'])}", {"price": f"{novo:.2f}"})
+            sync_nuvemshop(con)
+            at = con.execute("SELECT preco FROM canais WHERE produto_id=? AND canal='nuvemshop'", (pid,)).fetchone()[0]
+            ok = at is not None and abs(float(at) - novo) < 0.005
+            if ok:
+                con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                            (pid, agora(), "preço no site", "", f"{novo:.2f}", quem or "painel"))
+                con.commit()
+            return {"gravados": 1 if ok else 0, "pulados": 0, "backup": backup,
+                    "falharam": [] if ok else [v["nome"] + ": o site não mostra o preço novo"]}
+        if acao == "cadastrar_ativar":
+            if v.get("acao2") != "cadastrar_ativar":
+                raise RuntimeError("Falta foto, preço ou estoque de hoje para cadastrar e ativar de uma vez.")
+            item = next(i for i in previa_cadastrar(con)["itens"] if i["pid"] == pid)
+            r1 = aplicar_cadastrar([{"pid": pid, "categoria_id": (str(valor or "") or item.get("categoria_id") or "")}], quem, progresso)
+            if r1.get("falharam") or not r1.get("gravados"):
+                return r1 | {"falharam": (r1.get("falharam") or ["Não consegui cadastrar."]) + ["Parei antes de ativar."]}
+            progresso("Cadastrado. Ativando no site…")
+            r2 = aplicar_publicar("todos", [pid], quem, progresso)
+            return {"gravados": r2.get("gravados", 0), "pulados": 0, "backup": r2.get("backup") or r1.get("backup"),
+                    "falharam": (r2.get("falharam") or []) + ([] if r2.get("gravados") else ["Cadastrou, mas não ativou (confira a janela)."])}
+        if v["acao"] != acao:
+            raise RuntimeError("O estado do produto no site mudou. Feche e abra de novo.")
+        if acao == "ativar":
+            return aplicar_publicar("todos", [pid], quem, progresso)
+        if acao == "cadastrar":
+            item = next(i for i in previa_cadastrar(con)["itens"] if i["pid"] == pid)
+            return aplicar_cadastrar([{"pid": pid, "categoria_id": (str(valor or "") or item.get("categoria_id") or "")}], quem, progresso)
+        k = con.execute("SELECT id_externo FROM canais WHERE produto_id=? AND canal='nuvemshop'", (pid,)).fetchone()
+        prod = int(k["id_externo"])
+        backup = _salvar_backup_ocultar([[prod, v["sku"], v["nome"]]])
+        progresso("Ocultando no site…")
+        _nuvem(cfg, "PUT", f"/products/{prod}", {"published": False})
+        sync_nuvemshop(con)
+        ok = _status_site(con, prod) == "Oculto"
+        if ok:
+            con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                        (pid, agora(), "ocultado no site", "publicado", "oculto", quem or "painel"))
+            con.commit()
+        return {"gravados": 1 if ok else 0, "pulados": 0, "backup": backup,
+                "falharam": [] if ok else [v["nome"] + ": a loja não mostra como oculto"]}
+    finally:
+        con.close()
+
+
+# ------------------------------------------------ fila de tarefas (rodam uma por vez, em segundo plano)
+FILA = {"jobs": collections.deque(), "resultados": [], "seq": 0, "atual": "", "ativa": False}
+_FILA_LOCK = threading.Lock()
+_ROT_ACAO = {"ativar": "ativado no site", "ocultar": "ocultado do site", "cadastrar": "cadastrado no site",
+             "cadastrar_ativar": "cadastrado e ativado no site", "foto": "foto enviada ao site", "preco": "preço gravado no site"}
+_ROT_TAREFA = {"aplicar_nuvemshop": "Estoque no site", "desfazer_nuvemshop": "Desfazer estoque", "aplicar_cadastrar": "Cadastro de produtos",
+               "desfazer_cadastrar": "Desfazer cadastro", "aplicar_lote_site": "Edição em lote", "desfazer_lote_site": "Desfazer edição em lote",
+               "aplicar_precos_site": "Preço no site", "desfazer_precos_site": "Desfazer preço", "aplicar_ocultar": "Ocultar do site",
+               "desfazer_ocultar": "Desfazer ocultação", "aplicar_publicar": "Publicar no site", "desfazer_publicar": "Desfazer publicação",
+               "aplicar_fotos_substituir": "Troca de fotos", "desfazer_fotos_substituir": "Desfazer troca de fotos",
+               "aplicar_fotos": "Envio de fotos", "desfazer_fotos": "Desfazer fotos", "_sync_pedidos_tarefa": "Leitura dos pedidos",
+               "_ler_nuvemshop": "Leitura da Nuvemshop"}
+
+
+def _resumir(rotulo, r, erro=""):
+    """Texto curto do aviso e se deu certo."""
+    if erro:
+        return False, f"{rotulo}: não deu certo ({erro})"
+    r = r if isinstance(r, dict) else {}
+    falhas = r.get("falharam") or []
+    if "gravados" in r:
+        txt = f"{r['gravados']} feito(s)"
+    elif "produtos" in r:
+        txt = f"{r['produtos']} produtos lidos"
+    elif "pedidos" in r:
+        txt = f"{r['pedidos']} pedidos lidos"
+    else:
+        txt = "concluído"
+    if falhas:
+        txt += f" · {len(falhas)} com erro: " + " | ".join(str(x) for x in falhas[:3])
+    return (not falhas), f"{rotulo}: {txt}"
+
+
+def _fila_trabalhar():
+    while True:
+        with _FILA_LOCK:
+            if not FILA["jobs"]:
+                FILA["ativa"] = False
+                FILA["atual"] = ""
+                return
+            job = FILA["jobs"].popleft()
+            FILA["atual"] = job["nome"]
+        TAREFA.update(rodando=True, msg=f"{job['nome'][:50]}…", erro="", resultado=None)
+        erro, r = "", None
+        try:
+            r = job["run"](lambda m: TAREFA.update(msg=m))
+            TAREFA["resultado"] = r
+        except Exception as e:  # noqa: BLE001
+            erro = str(e)
+            TAREFA["erro"] = erro
+        finally:
+            TAREFA["rodando"] = False
+        ok, texto = _resumir(job["rotulo"], r, erro)
+        if job.get("item") and not erro:
+            falhas = (r or {}).get("falharam") or []
+            ok = bool((r or {}).get("gravados")) and not falhas
+            texto = f"{job['nome'][:50]}: " + (_ROT_ACAO.get(job["acao"], "feito") if ok else (" | ".join(falhas) or "nada foi gravado"))
+        with _FILA_LOCK:
+            FILA["seq"] += 1
+            FILA["resultados"].append({"id": FILA["seq"], "ok": ok, "texto": texto, "quando": agora()})
+            del FILA["resultados"][:-50]
+
+
+def _fila_add(chave, nome, rotulo, run, **extra):
+    with _FILA_LOCK:
+        if any(j["chave"] == chave for j in FILA["jobs"]):
+            raise ValueError("Isto já está na fila.")
+        FILA["jobs"].append({"chave": chave, "nome": nome, "rotulo": rotulo, "run": run, **extra})
+        if not FILA["ativa"]:
+            FILA["ativa"] = True
+            threading.Thread(target=_fila_trabalhar, daemon=True).start()
+        return {"ok": True, "na_fila": len(FILA["jobs"])}
+
+
+def fila_entrar(con, pid, acao, valor, quem):
+    nome = con.execute("SELECT nome FROM produtos WHERE id=?", (pid,)).fetchone()
+    if not nome:
+        raise ValueError("Produto não encontrado.")
+    if FILA["atual"] == nome[0]:
+        raise ValueError("Este produto já está sendo feito.")
+    return _fila_add(("item", pid), nome[0], nome[0], lambda prog: aplicar_item_site(pid, acao, valor, quem, prog),
+                     item=True, acao=acao)
+
+
+def fila_estado(desde):
+    with _FILA_LOCK:
+        return {"pendentes": len(FILA["jobs"]), "atual": FILA["atual"],
+                "espera": [j["nome"] for j in FILA["jobs"]], "historico": FILA["resultados"][-30:][::-1],
+                "resultados": [r for r in FILA["resultados"] if r["id"] > desde], "ultimo": FILA["seq"]}
+
+
+# ------------------------------------------------ edição em lote: nome, descrição, categoria (Nuvemshop)
+MAX_LOTE = 100
+
+
+def previa_lote_site(con, filtro="todos", busca=""):
+    """Produtos ligados ao site (uma variação só) para editar nome/descrição/categoria. Não altera nada."""
+    cats = categorias_lista(con)
+    itens, varias = [], 0
+    for r in con.execute(
+            "SELECT p.id pid, p.nome, p.descricao, p.categoria_id, p.sku, k.status, m.n FROM produtos p "
+            "JOIN canais k ON k.produto_id=p.id AND k.canal='nuvemshop' JOIN (SELECT produto_id, COUNT(*) n FROM canais "
+            "WHERE canal='nuvemshop' GROUP BY produto_id) m ON m.produto_id=p.id ORDER BY p.nome"):
+        if r["n"] > 1:
+            varias += 1
+            continue
+        if filtro == "sem_categoria" and r["categoria_id"]:
+            continue
+        if filtro == "sem_descricao" and (r["descricao"] or "").strip():
+            continue
+        if busca and busca.lower() not in (str(r["nome"]) + " " + str(r["sku"] or "")).lower():
+            continue
+        itens.append({"pid": r["pid"], "nome": r["nome"], "descricao": r["descricao"] or "", "sku": r["sku"] or "",
+                      "categoria_id": r["categoria_id"] or "", "publicado": r["status"] == "Publicado"})
+    total = len(itens)
+    return {"filtro": filtro, "total": total, "varias_variacoes": varias, "limite": MAX_LOTE,
+            "itens": itens[:MAX_LOTE], "categorias": cats}
+
+
+def _salvar_backup_lote(linhas):
+    os.makedirs(backups_dir(), exist_ok=True)
+    nome = f"lote_{datetime.now():%Y%m%d_%H%M%S}.csv"
+    with open(os.path.join(backups_dir(), nome), "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["pid", "nome_antes", "descricao_antes", "categoria_antes", "nome_para", "descricao_para", "categoria_para"])
+        w.writerows(linhas)
+    return nome
+
+
+def listar_backups_lote():
+    if not os.path.isdir(backups_dir()):
+        return []
+    saida = []
+    for nome in sorted(os.listdir(backups_dir()), reverse=True):
+        if nome.startswith("lote_") and nome.endswith(".csv") and not nome.endswith(".desfeito.csv"):
+            caminho = os.path.join(backups_dir(), nome)
+            with open(caminho, encoding="utf-8-sig") as f:
+                qtd = max(0, sum(1 for _ in f) - 1)
+            saida.append({"arquivo": nome, "itens": qtd, "quando": datetime.fromtimestamp(os.path.getmtime(caminho)).strftime("%Y-%m-%d %H:%M")})
+    return saida
+
+
+def _aplicar_campos(con, pid, nome, desc, cat, quem):
+    """Grava no painel e manda ao site só o que mudou. Devolve os campos enviados."""
+    p = con.execute("SELECT nome, descricao, categoria_id FROM produtos WHERE id=?", (pid,)).fetchone()
+    dados, campos = {"quem": quem}, []
+    if nome is not None and nome != p["nome"]:
+        dados["nome"] = nome; campos.append("nome")
+    if desc is not None and (desc or "") != (p["descricao"] or ""):
+        dados["descricao"] = desc; campos.append("descricao")
+    if cat is not None and str(cat) != str(p["categoria_id"] or ""):
+        dados["categoria_id"] = cat; campos.append("categoria")
+    if not campos:
+        return []
+    alterar(con, pid, dados)
+    if "categoria" in campos and not cat:
+        campos.remove("categoria")
+    if campos:
+        enviar_produto_site(con, pid, quem, campos)
+    return campos
+
+
+def aplicar_lote_site(itens_in, quem, progresso):
+    cfg = _exigir_nuvemshop()           # confere a conexão antes de mexer em qualquer coisa
+    if not itens_in:
+        raise RuntimeError("Nada para gravar.")
+    if len(itens_in) > MAX_LOTE:
+        raise RuntimeError(f"Por segurança, grave no máximo {MAX_LOTE} por vez.")
+    con = conectar()
+    try:
+        progresso("Lendo a loja para conferir o estado atual…")
+        sync_nuvemshop(con)
+        linhas, plano = [], []
+        for it in itens_in:
+            pid = int(it["pid"])
+            p = con.execute("SELECT nome, descricao, categoria_id FROM produtos WHERE id=?", (pid,)).fetchone()
+            n = con.execute("SELECT COUNT(*) FROM canais WHERE produto_id=? AND canal='nuvemshop'", (pid,)).fetchone()[0]
+            if not p or n != 1:
+                continue
+            nome = " ".join(str(it["nome"]).split()) if it.get("nome") is not None else None
+            desc = str(it["descricao"]).strip() if it.get("descricao") is not None else None
+            cat = str(it["categoria_id"]) if it.get("categoria_id") not in (None, "") else None
+            plano.append((pid, nome, desc, cat, p))
+            linhas.append([pid, p["nome"], p["descricao"] or "", p["categoria_id"] or "",
+                           nome if nome is not None else "", desc if desc is not None else "", cat or ""])
+        if not plano:
+            return {"gravados": 0, "pulados": len(itens_in), "falharam": [], "backup": None}
+        backup = _salvar_backup_lote(linhas)          # antes de mexer: dá para desfazer
+        ok, falharam = 0, []
+        for n, (pid, nome, desc, cat, p) in enumerate(plano, 1):
+            progresso(f"Gravando {n} de {len(plano)}: {p['nome'][:40]}")
+            try:
+                if _aplicar_campos(con, pid, nome, desc, cat, quem):
+                    ok += 1
+            except Exception as e:  # noqa: BLE001
+                falharam.append(f"{p['nome'][:40]}: {e}")
+            time.sleep(0.6)
+        return {"gravados": ok, "pulados": len(itens_in) - len(plano), "falharam": falharam[:10], "backup": backup}
+    finally:
+        con.close()
+
+
+def desfazer_lote_site(arquivo, quem, progresso):
+    _exigir_nuvemshop()
+    if arquivo not in {b["arquivo"] for b in listar_backups_lote()}:
+        raise RuntimeError("Backup não encontrado.")
+    with open(os.path.join(backups_dir(), arquivo), encoding="utf-8-sig", newline="") as f:
+        linhas = list(csv.DictReader(f))
+    con = conectar()
+    try:
+        ok, falharam = 0, []
+        for n, l in enumerate(linhas, 1):
+            progresso(f"Voltando {n} de {len(linhas)}…")
+            try:
+                if _aplicar_campos(con, int(l["pid"]), l["nome_antes"], l["descricao_antes"], l["categoria_antes"], quem):
+                    ok += 1
+            except Exception as e:  # noqa: BLE001
+                falharam.append(f"{l['nome_antes'][:40]}: {e}")
+            time.sleep(0.6)
+        if not falharam:
+            os.replace(os.path.join(backups_dir(), arquivo), os.path.join(backups_dir(), arquivo[:-4] + ".desfeito.csv"))
+        return {"gravados": ok, "pulados": 0, "falharam": falharam[:10], "backup": None}
+    finally:
+        con.close()
+
+
 # ------------------------------------------- cadastrar produtos novos na Nuvemshop
 
 MAX_CADASTRAR = 30
@@ -2177,7 +2855,7 @@ def _novos_candidatos(con):
     return con.execute(
         "SELECT p.* FROM produtos p WHERE (p.ativo=1 OR p.ativo IS NULL) AND p.nome NOT IN ('DIVERSOS','ENTREGA') "
         "AND NOT EXISTS (SELECT 1 FROM canais k WHERE k.produto_id=p.id AND k.canal='nuvemshop') "
-        "AND (p.origem='manual' "
+        "AND (p.origem='manual' OR p.estoque IS NOT NULL "
         "     OR EXISTS (SELECT 1 FROM vendas_gz v WHERE v.gz_codigo=p.gz_codigo AND p.gz_codigo IS NOT NULL AND v.qtd>0) "
         "     OR EXISTS (SELECT 1 FROM de_para d WHERE d.produto_id=p.id AND d.estado='confirmado')) "
         "ORDER BY p.nome").fetchall()
@@ -2248,7 +2926,8 @@ def previa_cadastrar(con, cats=None):
             mot.append("contado na prateleira")
         itens.append({"pid": r["id"], "sku": r["sku"] or "", "motivos": mot, "vendas_valor": (v[0] if v else 0),
                       "nome": r["nome"], "ean": ean, "preco": r["preco"],
-                      "estoque": r["estoque"], "grupo": r["grupo"], "categoria_id": cid,
+                      "estoque": (None if r["estoque"] is None else max(0, int(round(r["estimado"] if r["estimado"] is not None else r["estoque"])))),
+                      "grupo": r["grupo"], "categoria_id": cid,
                       "categoria": nomes_cat.get(cid, ""), "faltas": faltas,
                       "foto": f"/api/foto/{r['id']}" if os.path.exists(os.path.join(fotos_dir(), f"{r['id']}.jpg")) else None})
     itens.sort(key=lambda i: (-(i["vendas_valor"] or 0), i["nome"]))      # o que mais vende vem primeiro
@@ -2405,10 +3084,14 @@ FILTROS = {
                 "(SELECT 1 FROM fotos f WHERE f.produto_id=p.id)",
     "foto_tirada": "EXISTS (SELECT 1 FROM fotos f WHERE f.produto_id=p.id)",
     "cadastro_manual": "p.origem = 'manual'",
+    "arquivados": "COALESCE(p.arquivado,0) = 1",
 }
 FILTROS["est_negativo"] = "p.estimado IS NOT NULL AND p.estimado < 0"
 FILTROS["est_baixo"] = "p.estimado IS NOT NULL AND p.estimado >= 0 AND p.estimado <= 3"
 FILTROS["tem_estimado"] = "p.estimado IS NOT NULL"
+# etapa 2: só combinam critérios que já existiam (nada novo é interpretado nem corrigido)
+FILTROS["problemas"] = "((" + FILTROS["vende_sem_estoque"] + ") OR (" + FILTROS["parado_com_estoque"] + "))"
+FILTROS["com_foto"] = "NOT (" + FILTROS["sem_foto"] + ")"
 DESTINOS_ENVIO = {"anota": "Anota Aí", "ifood": "iFood", "n99": "99Food", "site": "Site (Nuvemshop)"}
 for _d in DESTINOS_ENVIO:   # contados depois da última vez que você marcou "já enviei" para esse destino
     FILTROS["novo_" + _d] = ("p.estoque IS NOT NULL AND COALESCE(p.conferido_em,'') > "
@@ -2423,6 +3106,8 @@ for _c in CANAIS:
 
 def _where(q, filtro, grupo):
     conds, args = [FILTROS.get(filtro, "1=1")], []
+    if filtro != "arquivados":          # "não vende mais" some das listas, a não ser que se peça
+        conds.append("COALESCE(p.arquivado,0) = 0")
     for termo in (q or "").split():
         conds.append("(p.nome LIKE ? OR p.ean LIKE ? OR p.sku LIKE ? OR p.gz_codigo = ?)")
         args += [f"%{termo}%", f"%{termo}%", f"%{termo}%", termo]
@@ -2479,7 +3164,8 @@ def listar(con, q="", filtro="todos", grupo="", pagina=1, por_pagina=50):
 def resumo(con):
     um = lambda sql: con.execute(sql).fetchone()[0]
     r = {"total": um("SELECT COUNT(*) FROM produtos"),
-         "filtros": {k: um(f"SELECT COUNT(*) FROM produtos p WHERE {v}")
+         "filtros": {k: um(f"SELECT COUNT(*) FROM produtos p WHERE ({v})"
+                           + ("" if k == "arquivados" else " AND COALESCE(p.arquivado,0)=0"))
                      for k, v in FILTROS.items()},
          "grupos": [x[0] for x in con.execute(
              "SELECT DISTINCT grupo FROM produtos WHERE grupo<>'' ORDER BY grupo")],
@@ -2500,13 +3186,45 @@ def resumo(con):
                              "ON d.cnpj=n.cnpj AND d.cod_fornecedor=n.cod_fornecedor "
                              "WHERE d.estado IS NULL GROUP BY n.cnpj, n.cod_fornecedor)"),
                          "ultima_venda": (con.execute("SELECT MAX(fim) FROM importacoes "
-                                                      "WHERE tipo='vendas'").fetchone()[0])},
+                                                      "WHERE tipo='vendas'").fetchone()[0]),
+                         "ultima_nota_enviada": (con.execute("SELECT MAX(quando) FROM importacoes "
+                                                             "WHERE tipo='notas'").fetchone()[0]),
+                         "ultima_nota_emissao": (con.execute("SELECT MAX(fim) FROM importacoes "
+                                                             "WHERE tipo='notas'").fetchone()[0])},
          "servidor": VERSAO_SERVIDOR,
          "pasta": BASE,
          "nuvemshop_configurada": bool(carregar_config()["token"]),
          "pedidos": {"lidos_em": (con.execute("SELECT valor FROM meta WHERE chave='pedidos_lidos_em'").fetchone() or [None])[0],
                      "total": um("SELECT COUNT(*) FROM pedidos_site")}}
     return r
+
+
+def arquivar_produtos(con, d, quem):
+    """Marca/desmarca "não vende mais" SÓ no painel. Não toca em Gestor Z nem nas lojas."""
+    restaurar = d.get("acao") == "restaurar"
+    if d.get("ids"):
+        ids = [int(i) for i in d["ids"]]
+    else:
+        where, args = _where(d.get("q", ""), d.get("filtro", "todos"), d.get("grupo", ""))
+        ids = [r[0] for r in con.execute(f"SELECT p.id FROM produtos p WHERE {where}", args)]
+    if len(ids) > 1000:
+        raise ValueError("Por segurança, no máximo 1000 por vez. Refine o filtro.")
+    marcas = ",".join("?" * len(ids)) or "NULL"
+    linhas = con.execute(f"SELECT id, gz_codigo, nome, COALESCE(arquivado,0) a FROM produtos WHERE id IN ({marcas})", ids).fetchall()
+    alvo = 0 if restaurar else 1
+    mudar = [r for r in linhas if r["a"] != alvo]
+    if d.get("previa"):
+        return {"previa": True, "total": len(mudar), "exemplos": [r["nome"] for r in mudar[:8]]}
+    backup = None
+    if mudar:
+        backup = _salvar_backup("arquivar", [[r["id"], r["gz_codigo"] or "", r["nome"], r["a"], alvo] for r in mudar])
+        for r in mudar:
+            con.execute("UPDATE produtos SET arquivado=?, arquivado_em=? WHERE id=?",
+                        (alvo, None if restaurar else agora(), r["id"]))
+            con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                        (r["id"], agora(), "não vende mais", str(r["a"]), str(alvo), quem or "painel"))
+        con.commit()
+    return {"feito": len(mudar), "backup": backup, "acao": "restaurar" if restaurar else "arquivar"}
 
 
 def detalhe(con, pid):
@@ -2520,6 +3238,31 @@ def detalhe(con, pid):
     d["historico"] = [dict(h) for h in con.execute(
         "SELECT * FROM historico WHERE produto_id=? ORDER BY id DESC LIMIT 50", (pid,))]
     return d
+
+
+def marcar_canal(con, pid, canal, vendendo, quem):
+    """Marca à mão, SÓ no painel, se o produto está à venda num canal. Não envia nada às lojas."""
+    if canal not in ("nuvemshop", "ifood", "99food"):
+        raise ValueError("Loja desconhecida.")
+    p = con.execute("SELECT id FROM produtos WHERE id=?", (pid,)).fetchone()
+    if not p:
+        raise ValueError("Produto não encontrado.")
+    novo = 1 if vendendo else 0
+    linhas = con.execute("SELECT id_variacao, vendendo FROM canais WHERE produto_id=? AND canal=?", (pid, canal)).fetchall()
+    antes = ("não está" if not linhas else
+             ("à venda" if all(l["vendendo"] for l in linhas) else "fora de venda" if not any(l["vendendo"] for l in linhas) else "parcial"))
+    if linhas:
+        con.execute("UPDATE canais SET vendendo=?, status=?, atualizado_em=? WHERE produto_id=? AND canal=?",
+                    (novo, "marcado à mão", agora(), pid, canal))
+    else:
+        nome = con.execute("SELECT nome FROM produtos WHERE id=?", (pid,)).fetchone()["nome"]
+        con.execute("INSERT INTO canais(produto_id,canal,id_variacao,nome,status,vendendo,atualizado_em) VALUES(?,?,?,?,?,?,?)",
+                    (pid, canal, "", nome, "marcado à mão", novo, agora()))
+    depois = "à venda" if novo else "fora de venda"
+    con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                (pid, agora(), "marcado à mão: " + canal, antes, depois, quem))
+    con.commit()
+    return {"ok": True, "canal": canal, "antes": antes, "depois": depois, "enviado_as_lojas": False}
 
 
 def alterar(con, pid, dados):
@@ -4136,7 +4879,7 @@ def movimento_produto(con, pid):
     return {"contagem_em": dia, "entradas": entradas, "vendas": vendas, "site": site}
 
 
-def prioridades(con, cor="", q="", pagina=1, por_pagina=50, tudo=False):
+def prioridades(con, cor="", q="", pagina=1, por_pagina=50, tudo=False, modo="comprar", classe="", grupo="", site="", contagem="", venda_min=0):
     """Semáforo de risco por produto, só com dados (sem contar prateleira):
     curva ABC das vendas, estoque estimado/oficial, cobertura em dias e última compra.
     vermelho = provável falta | amarelo = conferir/comprar | verde = ok | cinza = parado."""
@@ -4172,7 +4915,7 @@ def prioridades(con, cor="", q="", pagina=1, por_pagina=50, tudo=False):
         "WHERE d.cnpj IS NULL)").fetchone()[0]
     itens = []
     for p in con.execute("SELECT id, sku, gz_codigo, ean, nome, grupo, estoque, estimado, est_aviso, conferido_em, "
-                         "ultima_compra, situacao FROM produtos WHERE ativo IS NOT 0"):
+                         "ultima_compra, situacao FROM produtos WHERE ativo IS NOT 0 AND COALESCE(arquivado,0)=0"):
         if (p["nome"] or "").strip().upper() in ("DIVERSOS", "ENTREGA"):
             continue          # lançamentos genéricos do caixa, não são produtos
         cod = str(p["gz_codigo"] or "")
@@ -4227,13 +4970,34 @@ def prioridades(con, cor="", q="", pagina=1, por_pagina=50, tudo=False):
     if q:
         qq = _sem_acento(q).upper()
         itens = [i for i in itens if qq in _sem_acento(i["nome"] or "").upper() or qq in str(i["sku"] or "")]
-    itens.sort(key=lambda i: (ordem[i["cor"]], -i["vendas_valor"]))
+    grupos = sorted({i["grupo"] for i in itens if i["grupo"]})
+    if classe:
+        itens = [i for i in itens if i["classe"] == classe]
+    if grupo:
+        itens = [i for i in itens if i["grupo"] == grupo]
+    if site == "sim":
+        itens = [i for i in itens if i["nuvemshop"]]
+    elif site == "nao":
+        itens = [i for i in itens if not i["nuvemshop"]]
+    if contagem == "nunca":
+        itens = [i for i in itens if i["estoque"] is None]
+    elif contagem == "contado":
+        itens = [i for i in itens if i["estoque"] is not None]
+    if venda_min:
+        itens = [i for i in itens if i["vendas_valor"] >= venda_min]
+    if modo == "vendidos":          # ranking de vendas: separado da lista de compra
+        itens = [i for i in itens if i["vendas_valor"] > 0]
+        itens.sort(key=lambda i: -i["vendas_valor"])
+        for n, i in enumerate(itens, 1):
+            i["posicao"] = n
+    else:
+        itens.sort(key=lambda i: (ordem[i["cor"]], -i["vendas_valor"]))
     fila = sum(1 for i in itens if i["contar"])
     total = len(itens)
     if not tudo:
         itens = itens[(pagina - 1) * por_pagina: pagina * por_pagina]
     return {"periodo": [per["i"], per["f"]], "dias": dias, "resumo": dict(resumo), "total": total,
-            "para_contar": fila, "itens": itens, "notas_sem_vinculo": sem_vinculo}
+            "para_contar": fila, "itens": itens, "notas_sem_vinculo": sem_vinculo, "grupos": grupos}
 
 
 _PACOTE = re.compile(r"\b(?:CX|FD|PCT|DP|CT|PC)[- ]?(\d{1,4})\s*UN")
@@ -4768,6 +5532,34 @@ def salvar_foto(con, pid, dados, quem):
     return detalhe(con, pid)
 
 
+def excluir_foto(con, pid, limpar_url, quem):
+    """Tira a imagem do cadastro LOCAL. O arquivo não é apagado: vai para backups/fotos_excluidas/."""
+    p = con.execute("SELECT foto_url FROM produtos WHERE id=?", (pid,)).fetchone()
+    if not p:
+        raise ValueError("Produto não encontrado.")
+    quem = (quem or "").strip()[:40] or "painel"
+    feito = []
+    arq = os.path.join(fotos_dir(), f"{pid}.jpg")
+    if os.path.exists(arq):
+        dest = os.path.join(os.path.dirname(fotos_dir()), "backups", "fotos_excluidas")
+        os.makedirs(dest, exist_ok=True)
+        carimbo = "".join(c for c in agora() if c.isdigit())
+        shutil.move(arq, os.path.join(dest, f"{pid}_{carimbo}.jpg"))
+        con.execute("DELETE FROM fotos WHERE produto_id=?", (pid,))
+        con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                    (pid, agora(), "foto", "foto tirada na prateleira", "excluída (cópia guardada em backups)", quem))
+        feito.append("foto local")
+    if limpar_url and p["foto_url"]:
+        con.execute("UPDATE produtos SET foto_url=NULL, atualizado_em=? WHERE id=?", (agora(), pid))
+        con.execute("INSERT INTO historico(produto_id,quando,campo,de,para,origem) VALUES(?,?,?,?,?,?)",
+                    (pid, agora(), "foto_url", p["foto_url"], "", quem))
+        feito.append("endereço da imagem do site")
+    if not feito:
+        raise ValueError("Este produto não tem imagem para excluir.")
+    con.commit()
+    return detalhe(con, pid)
+
+
 def zip_fotos(con):
     import re
     import zipfile
@@ -4778,6 +5570,307 @@ def zip_fotos(con):
             arq = os.path.join(fotos_dir(), f"{r['id']}.jpg")
             if not os.path.exists(arq):
                 continue
+            slug = re.sub(r"[^a-z0-9]+", "-", (r["nome"] or "").lower())[:50].strip("-") or "produto"
+            nome = f"{r['sku'] or 'SEM-SKU'}__{slug}__01.jpg"
+            if nome in usados:
+                nome = f"{r['sku'] or 'SEM-SKU'}__{slug}-{r['id']}__01.jpg"
+            usados.add(nome)
+            z.write(arq, nome)
+    return buf.getvalue()
+
+
+
+# ------------------------------------------------------- etapa 2: Excel (.xlsx) e fotos por período
+# Só leitura. Escreve o .xlsx direto (zip + XML), sem depender de openpyxl no computador.
+
+def _brasilia():
+    """Agora no horário de Brasília (UTC-3, sem horário de verão desde 2019)."""
+    from datetime import timezone
+    return datetime.now(timezone(timedelta(hours=-3))).replace(tzinfo=None)
+
+
+def _col_xlsx(n):
+    s = ""
+    n += 1
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def montar_xlsx(aba, cabecalhos, linhas, tipos, larguras=None):
+    """tipos por coluna: 't' texto (código de barras, SKU...), 'n' número inteiro/decimal, 'p' preço (R$ 0,00).
+    Texto fica como texto (não perde zeros nem vira notação científica)."""
+    aba = re.sub(r"[\[\]\*\?/\\:]", " ", aba)[:31] or "Dados"
+    def cel(ref, v, tipo, cabecalho=False):
+        if cabecalho:
+            return f'<c r="{ref}" s="1" t="inlineStr"><is><t>{xml_escape(str(v))}</t></is></c>'
+        if v is None or v == "":
+            return ""
+        if tipo in ("n", "p"):
+            try:
+                num = float(v)
+                if num != num or num in (float("inf"), float("-inf")):
+                    return ""
+                return f'<c r="{ref}" s="{3 if tipo == "p" else 4}"><v>{repr(num) if num != int(num) else int(num)}</v></c>'
+            except (TypeError, ValueError):
+                pass
+        t = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(v))
+        return f'<c r="{ref}" s="2" t="inlineStr"><is><t xml:space="preserve">{xml_escape(t)}</t></is></c>'
+    n = len(cabecalhos)
+    larguras = larguras or [18] * n
+    xs = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+          '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+          '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+          '</sheetView></sheetViews><cols>']
+    for i, w in enumerate(larguras):
+        xs.append(f'<col min="{i + 1}" max="{i + 1}" width="{w}" customWidth="1"/>')
+    xs.append('</cols><sheetData>')
+    xs.append('<row r="1">' + "".join(cel(f"{_col_xlsx(i)}1", h, "t", True) for i, h in enumerate(cabecalhos)) + '</row>')
+    for r, lin in enumerate(linhas, start=2):
+        xs.append(f'<row r="{r}">' + "".join(cel(f"{_col_xlsx(i)}{r}", v, tipos[i]) for i, v in enumerate(lin)) + '</row>')
+    xs.append('</sheetData>')
+    if linhas:
+        xs.append(f'<autoFilter ref="A1:{_col_xlsx(n - 1)}{len(linhas) + 1}"/>')
+    xs.append('</worksheet>')
+    estilos = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>'
+        '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
+        '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>'
+        '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+        '<fill><patternFill patternType="solid"><fgColor rgb="FF1D5FBF"/><bgColor indexed="64"/></patternFill></fill></fills>'
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        '<cellXfs count="5">'
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
+        '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+        '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>')
+        z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+        z.writestr("xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            f'<sheets><sheet name="{xml_escape(aba)}" sheetId="1" r:id="rId1"/></sheets></workbook>')
+        z.writestr("xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
+        z.writestr("xl/styles.xml", estilos)
+        z.writestr("xl/worksheets/sheet1.xml", "".join(xs))
+    return buf.getvalue()
+
+
+def planilha_gestorz(con, filtro="sem_gestorz", q="", limite=0, so_ean=False):
+    """Planilha no modelo de importação do Gestor Z com os produtos que ainda não estão lá. Não altera nada."""
+    if filtro not in FILTROS:
+        filtro = "sem_gestorz"
+    where, args = _where(q, filtro, "")
+    cab = ["CODIGO", "GTIN", "DESCRICAO", "CUSTO", "MARGEM", "VENDA", "UN", "NCM", "CEST", "REDUCAO_BASE", "",
+           "GRUPO", "SUBGRUPO", "PESO", "FRACIONAR", "ENVIAR_PARA_BALANCA", "DIAS_DE_VALIDADE", "COD_GRUPO_TRIBUTARIO"]
+    linhas = []
+    prox = (con.execute("SELECT MAX(CAST(gz_codigo AS INTEGER)) FROM produtos WHERE gz_codigo GLOB '[0-9]*' "
+                        "AND length(gz_codigo)<=5").fetchone()[0] or 0) + 1
+    grupos_gz = {(g[0] or "").strip().upper() for g in con.execute("SELECT DISTINCT grupo FROM produtos WHERE origem='gestorz'")}
+    if so_ean:   # só produtos que já têm código de barras real (nada de código gerado)
+        where += " AND p.ean IS NOT NULL AND length(p.ean) IN (8,12,13,14) AND p.ean GLOB '[0-9]*' AND p.ean NOT LIKE '20%' AND p.preco > 0"
+    for r in con.execute(f"SELECT p.* FROM produtos p WHERE {where} ORDER BY p.nome" + (f" LIMIT {int(limite)}" if limite else ""), args):
+        preco = r["preco_gz"] if r["preco_gz"] else r["preco"]
+        un = (r["unidade"] or "UN").upper()[:3]
+        g = (r["grupo"] or "").strip().upper()
+        g = g if g in grupos_gz else "DIVERSOS"     # só grupos que já existem no Gestor Z
+        # mesmas colunas e valores-padrão que o Gestor Z usa nos produtos dele (NCM 00000000 = a conferir)
+        gtin = r["ean"] or ""
+        if not gtin:   # o Gestor Z exige GTIN: gera o código interno no padrão dele (2 + código com 6 dígitos + 00001 + dígito)
+            base = f"2{prox:06d}00001"
+            gtin = base + str((10 - sum(int(c) * (3 if k % 2 else 1) for k, c in enumerate(base)) % 10) % 10)
+        linhas.append([prox, gtin, (r["nome"] or "").upper()[:120], r["custo"] or 0, 0, preco or 0, un,
+                       "00000000", "0000000", 0, "", g, g, 0, "N", 0, 0, 1])
+        prox += 1
+    nome = "Cadastro_Gestor_Z_%s.xlsx" % _brasilia().strftime("%Y-%m-%d")
+    if os.path.exists(MODELO_GESTORZ):   # usa o próprio modelo do Gestor Z, só preenchendo as linhas
+        return nome, _xlsx_do_modelo(linhas), len(linhas)
+    tipos = ["t", "t", "t", "p", "n", "p", "t", "t", "t", "n", "t", "t", "t", "n", "t", "t", "n", "t"]
+    larg = [10, 16, 48, 10, 9, 10, 6, 12, 10, 14, 3, 22, 14, 8, 11, 20, 16, 22]
+    return nome, montar_xlsx("Plan1", cab, linhas, tipos, larg), len(linhas)
+
+
+MODELO_GESTORZ = os.path.join(STATIC, "modelos", "gestorz_modelo.xlsx")
+
+
+def _xlsx_do_modelo(linhas):
+    """Copia o modelo oficial do Gestor Z e troca só as linhas de dados (a linha 1 fica como está)."""
+    with open(MODELO_GESTORZ, "rb") as f:
+        origem = zipfile.ZipFile(io.BytesIO(f.read()))
+    xml = origem.read("xl/worksheets/sheet1.xml").decode("utf-8")
+    ini, fim = xml.index("<sheetData>"), xml.index("</sheetData>")
+    linha1 = re.search(r'<row r="1".*?</row>', xml, re.S).group(0)
+    out = [linha1]
+    sst = origem.read("xl/sharedStrings.xml").decode("utf-8")
+    novas = []
+    base_n = int(re.search(r'uniqueCount="(\d+)"', sst).group(1))
+    for i, lin in enumerate(linhas, start=2):
+        cels = []
+        for j, v in enumerate(lin):
+            if v is None or (isinstance(v, str) and v == ""):
+                continue
+            ref = f"{_col_xlsx(j)}{i}"
+            if j in (3, 5):                      # custo, venda
+                cels.append(f'<c r="{ref}" s="6"><v>{round(float(v), 2)}</v></c>')
+            elif j in (0, 4, 9, 13, 15, 16, 17):     # código, margem, redução, peso, balança, validade
+                cels.append(f'<c r="{ref}" s="6"><v>{int(v)}</v></c>')
+            elif j == 1 and str(v).isdigit() and len(str(v)) <= 15:   # GTIN como número, igual ao modelo
+                cels.append(f'<c r="{ref}" s="5"><v>{v}</v></c>')
+            else:
+                t = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(v))
+                novas.append(t)
+                cels.append(f'<c r="{ref}" t="s"><v>{base_n + len(novas) - 1}</v></c>')
+        out.append(f'<row r="{i}">' + "".join(cels) + "</row>")
+    novo = xml[:ini] + "<sheetData>" + "".join(out) + xml[fim:]
+    total = base_n + len(novas)
+    sst = re.sub(r'count="\d+" uniqueCount="\d+"', f'count="{total}" uniqueCount="{total}"', sst, 1)
+    sst = sst.replace("</sst>", "".join(f'<si><t xml:space="preserve">{xml_escape(t)}</t></si>' for t in novas) + "</sst>")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for item in origem.infolist():
+            dados = (novo.encode("utf-8") if item.filename == "xl/worksheets/sheet1.xml"
+                     else sst.encode("utf-8") if item.filename == "xl/sharedStrings.xml" else origem.read(item.filename))
+            z.writestr(item.filename, dados)
+    return buf.getvalue()
+
+
+MODULOS_XLSX = {"prateleira": "Conferir_Prateleira", "produtos": "Todos_os_Produtos",
+                "divergencias": "Divergencias_e_Alertas", "imagens": "Imagens", "estimado": "Estoque_Estimado"}
+ROTULO_FILTRO = {"todos": "Todos", "nao_conferido": "Falta_conferir", "conferido": "Ja_conferidos", "zerado": "Estoque_zerado",
+                 "problemas": "Todos_os_problemas", "vende_sem_estoque": "Sem_estoque_mas_a_venda",
+                 "parado_com_estoque": "Com_estoque_mas_fora_de_venda", "com_foto": "Com_foto", "sem_foto": "Sem_foto",
+                 "tem_estimado": "Com_estimativa", "est_negativo": "Vendeu_mais_do_que_contei",
+                 "est_baixo": "Estimado_em_3_ou_menos"}
+
+
+def exportar_xlsx(con, modulo, q, filtro, grupo):
+    """Devolve (nome_do_arquivo, bytes). Todos os resultados do filtro/busca, não só a página da tela. Não altera nada."""
+    if modulo not in MODULOS_XLSX:
+        raise ValueError("Módulo de exportação desconhecido.")
+    if filtro not in FILTROS:
+        raise ValueError("Filtro desconhecido.")
+    rot = ROTULO_FILTRO.get(filtro, re.sub(r"[^A-Za-z0-9_]+", "_", filtro))
+    nome = f"RayIntegration_{MODULOS_XLSX[modulo]}_{rot}_{_brasilia():%Y-%m-%d_%H%M}.xlsx"
+    if modulo == "prateleira":
+        termos = (q or "").split()
+        cond, args = ["h.campo='estoque'"], []
+        for t in termos:
+            cond.append("(p.nome LIKE ? OR p.ean LIKE ? OR p.sku LIKE ?)")
+            args += [f"%{t}%"] * 3
+        linhas = [[r["quando"], r["nome"], r["ean"], r["sku"], r["para"], r["origem"]] for r in con.execute(
+            "SELECT h.quando, h.para, h.origem, p.nome, p.ean, p.sku FROM historico h JOIN produtos p ON p.id=h.produto_id "
+            f"WHERE {' AND '.join(cond)} ORDER BY h.id DESC", args)]
+        dados = montar_xlsx("Conferir prateleira",
+                            ["Data e hora", "Produto", "Código de barras", "SKU", "Quantidade contada", "Origem / quem contou"],
+                            linhas, ["t", "t", "t", "t", "n", "t"], [18, 46, 20, 16, 14, 24])
+        return nome, dados
+    where, args = _where(q, filtro, grupo)
+    lin = con.execute(f"SELECT p.* FROM produtos p WHERE {where} ORDER BY p.nome COLLATE NOCASE", args).fetchall()
+    ids = [x["id"] for x in lin]
+    canais = {}
+    for i in range(0, len(ids), 500):                 # em lotes: o SQLite limita o número de "?"
+        canais.update(_canais_de(con, ids[i:i + 500]))
+    tiradas = {}
+    if modulo == "imagens" and ids:
+        for r in con.execute("SELECT produto_id, COUNT(*) n, MAX(quando) q FROM fotos GROUP BY produto_id"):
+            tiradas[r["produto_id"]] = (r["n"], r["q"])
+    cab = ["SKU", "Código Gestor Z", "Código de barras", "Produto", "Grupo", "Categoria do site", "Preço (R$)",
+           "Estoque oficial", "Estoque estimado", "Conferido em", "Nuvemshop", "iFood", "99Food", "Situação", "Observação"]
+    tip = ["t", "t", "t", "t", "t", "t", "p", "n", "n", "t", "t", "t", "t", "t", "t"]
+    lar = [14, 16, 20, 46, 20, 24, 12, 12, 12, 18, 22, 22, 22, 16, 30]
+    if modulo == "imagens":
+        cab += ["Foto tirada na prateleira", "Data da última foto tirada", "Foto do site"]
+        tip += ["t", "t", "t"]; lar += [14, 20, 12]
+    if modulo == "divergencias":
+        cab += ["Problema"]; tip += ["t"]; lar += [36]
+    saida = []
+    for l in lin:
+        cs = canais.get(l["id"], [])
+        por = {c: "; ".join(f"{x['status']} ({x['estoque']})" if x["estoque"] else (x["status"] or "") for x in cs if x["canal"] == c)
+               for c in CANAIS}
+        linha = [l["sku"] or "", l["gz_codigo"] or "", l["ean"] or "", l["nome"], l["grupo"] or "", l["categoria_nome"] or "",
+                 l["preco"], l["estoque"], l["estimado"], l["conferido_em"] or "",
+                 por["nuvemshop"], por["ifood"], por["99food"], l["situacao"] or "", l["obs"] or ""]
+        if modulo == "imagens":
+            n, q_ = tiradas.get(l["id"], (0, None))
+            linha += ["Sim" if n else "Não", q_ or "", "Sim" if (l["foto_url"] or "") else "Não"]
+        if modulo == "divergencias":
+            vendendo = any(x["vendendo"] for x in cs)
+            fora = any(not x["vendendo"] for x in cs)
+            if l["estoque"] == 0 and vendendo:
+                linha += ["Sem estoque, mas à venda"]
+            elif l["estoque"] is not None and l["estoque"] > 0 and fora:
+                linha += ["Com estoque, mas fora de venda"]
+            else:
+                linha += [""]
+        saida.append(linha)
+    return nome, montar_xlsx({"produtos": "Todos os produtos", "divergencias": "Divergências e alertas",
+                              "imagens": "Imagens", "estimado": "Estoque estimado"}[modulo], cab, saida, tip, lar)
+
+
+PERIODOS_FOTO = {"hoje": "Fotos tiradas hoje", "semana": "Fotos tiradas nos últimos 7 dias", "mes": "Fotos tiradas nos últimos 30 dias"}
+
+
+def _janela_fotos(periodo):
+    if periodo not in PERIODOS_FOTO:
+        raise ValueError("Período inválido. Use hoje, semana ou mes.")
+    agora_b = _brasilia()
+    ini = agora_b.replace(hour=0, minute=0, second=0, microsecond=0) if periodo == "hoje" else \
+        agora_b - timedelta(days=7 if periodo == "semana" else 30)
+    return ini.strftime("%Y-%m-%d %H:%M:%S"), agora_b.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def fotos_do_periodo(con, periodo):
+    """Fotos cuja data de envio ao painel cai na janela. A data é a de quando a foto foi salva no painel
+    (as fotos não guardam a data da câmera). Uma linha por produto: o arquivo é um só por produto."""
+    ini, fim = _janela_fotos(periodo)
+    achadas, sem_arquivo, vistos = [], 0, set()
+    for r in con.execute("SELECT p.id, p.sku, p.nome, MAX(f.quando) quando FROM fotos f JOIN produtos p ON p.id=f.produto_id "
+                         "WHERE f.quando >= ? AND f.quando <= ? GROUP BY p.id ORDER BY p.nome", (ini, fim)):
+        arq = os.path.join(fotos_dir(), f"{r['id']}.jpg")
+        if r["id"] in vistos:
+            continue
+        vistos.add(r["id"])
+        if not os.path.exists(arq):
+            sem_arquivo += 1
+            continue
+        achadas.append((dict(r), arq, os.path.getsize(arq)))
+    return ini, fim, achadas, sem_arquivo
+
+
+def previa_fotos_periodo(con, periodo):
+    ini, fim, achadas, sem_arquivo = fotos_do_periodo(con, periodo)
+    total = sum(a[2] for a in achadas)
+    return {"periodo": periodo, "titulo": PERIODOS_FOTO[periodo], "de": ini, "ate": fim, "quantidade": len(achadas),
+            "bytes": total, "sem_arquivo": sem_arquivo,
+            "fotos_sem_data": con.execute("SELECT COUNT(*) FROM fotos WHERE quando IS NULL OR quando=''").fetchone()[0],
+            "aviso_data": "A data considerada é a de quando a foto foi enviada ao painel (horário de Brasília). "
+                          "A foto não guarda a data da câmera."}
+
+
+def zip_fotos_periodo(con, periodo):
+    _ini, _fim, achadas, _sem = fotos_do_periodo(con, periodo)
+    buf, usados = io.BytesIO(), set()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for r, arq, _tam in achadas:
             slug = re.sub(r"[^a-z0-9]+", "-", (r["nome"] or "").lower())[:50].strip("-") or "produto"
             nome = f"{r['sku'] or 'SEM-SKU'}__{slug}__01.jpg"
             if nome in usados:
@@ -4815,20 +5908,10 @@ TAREFA = {"rodando": False, "msg": "", "erro": "", "resultado": None}
 
 
 def _tarefa(funcao, *args):
-    """Roda uma tarefa longa em segundo plano; a tela acompanha por /api/tarefa."""
-    def correr():
-        TAREFA.update(rodando=True, msg="Começando…", erro="", resultado=None)
-        try:
-            TAREFA["resultado"] = funcao(*args, lambda m: TAREFA.update(msg=m))
-            TAREFA["msg"] = "Concluído"
-        except Exception as e:  # noqa: BLE001 - a mensagem vai para a tela
-            TAREFA["erro"] = str(e)
-        finally:
-            TAREFA["rodando"] = False
-    if TAREFA["rodando"]:
-        raise ValueError("Já tem uma tarefa em andamento. Espere terminar.")
-    TAREFA["rodando"] = True
-    threading.Thread(target=correr, daemon=True).start()
+    """Põe uma tarefa longa na fila (uma por vez, em segundo plano). A tela é avisada por /api/fila."""
+    nome = getattr(funcao, "__name__", "tarefa")
+    rotulo = _ROT_TAREFA.get(nome, nome)
+    return _fila_add((nome, repr(args)), rotulo, rotulo, lambda prog: funcao(*args, prog))
 
 
 def _sync_pedidos_tarefa(progresso):
@@ -4839,19 +5922,12 @@ def _sync_pedidos_tarefa(progresso):
         con.close()
 
 
-def _rodar_sync():
-    TAREFA.update(rodando=True, msg="Conectando na Nuvemshop", erro="", resultado=None)
+def _ler_nuvemshop(progresso):
+    con = conectar()
     try:
-        con = conectar()
-        try:
-            TAREFA["resultado"] = sync_nuvemshop(con, lambda m: TAREFA.update(msg=m), completo=True)
-        finally:
-            con.close()
-        TAREFA["msg"] = "Concluído"
-    except Exception as e:  # noqa: BLE001 - a mensagem vai para a tela
-        TAREFA["erro"] = str(e)
+        return sync_nuvemshop(con, progresso, completo=True)
     finally:
-        TAREFA["rodando"] = False
+        con.close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -4997,7 +6073,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(auto_vincular_notas(con, False))
             if u.path == "/api/prioridades":
                 return self._json(prioridades(con, qs.get("cor", ""), qs.get("q", ""),
-                                              max(1, int(qs.get("pagina", 1))), 50))
+                                              max(1, int(qs.get("pagina", 1))), int(qs.get("por", 50)) if qs.get("por", "50").isdigit() and int(qs.get("por", 50)) <= 200 else 50,
+                                              modo="vendidos" if qs.get("modo") == "vendidos" else "comprar",
+                                              classe=qs.get("classe", ""), grupo=qs.get("grupo", ""),
+                                              site=qs.get("site", ""), contagem=qs.get("contagem", "")))
             if u.path == "/api/prioridades.csv":
                 corpo = prioridades_csv(con, qs.get("cor", "")).encode("utf-8")
                 self.send_response(200)
@@ -5104,6 +6183,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"itens": listar_backups_cadastrar()})
             if u.path == "/api/nuvemshop/publicar/previa":
                 return self._json(previa_publicar(con, qs.get("dia", "")))
+            if u.path == "/api/nuvemshop/item/previa":
+                return self._json(previa_item_site(con, int(qs.get("pid", "0") or 0)))
+            if u.path == "/api/nuvemshop/lote/previa":
+                return self._json(previa_lote_site(con, qs.get("filtro", "todos"), qs.get("q", "")))
+            if u.path == "/api/nuvemshop/lote/backups":
+                return self._json({"itens": listar_backups_lote()})
+            if u.path == "/api/nuvemshop/precos/previa":
+                return self._json(previa_precos_site(con, qs.get("modo", "preco")))
+            if u.path == "/api/nuvemshop/precos/backups":
+                return self._json({"itens": listar_backups_precos()})
             if u.path == "/api/nuvemshop/ocultar/previa":
                 return self._json(previa_ocultar(con))
             if u.path == "/api/nuvemshop/ocultar/backups":
@@ -5136,12 +6225,35 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(corpo)
                 return
+            if u.path == "/api/fotos/previa":
+                return self._json(previa_fotos_periodo(con, qs.get("periodo", "")))
+            if u.path == "/api/exportar.xlsx":
+                nome_x, corpo = exportar_xlsx(con, qs.get("modulo", "produtos"), qs.get("q", ""),
+                                              qs.get("filtro", "todos"), qs.get("grupo", ""))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                self.send_header("Content-Disposition", f'attachment; filename="{nome_x}"')
+                self.send_header("Content-Length", str(len(corpo)))
+                self.end_headers()
+                self.wfile.write(corpo)
+                return
+            if u.path == "/api/gestorz/planilha.xlsx":
+                nome_x, corpo, _n = planilha_gestorz(con, qs.get("filtro", "sem_gestorz"), qs.get("q", ""),
+                                                    int(qs.get("limite", "0") or 0))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                self.send_header("Content-Disposition", f'attachment; filename="{nome_x}"')
+                self.send_header("Content-Length", str(len(corpo)))
+                self.end_headers()
+                self.wfile.write(corpo)
+                return
             if u.path == "/api/fotos.zip":
-                corpo = zip_fotos(con)
+                per = qs.get("periodo", "")
+                corpo = zip_fotos_periodo(con, per) if per else zip_fotos(con)
                 self.send_response(200)
                 self.send_header("Content-Type", "application/zip")
                 self.send_header("Content-Disposition",
-                                 f'attachment; filename="fotos_prateleira_{datetime.now():%Y-%m-%d}.zip"')
+                                 f'attachment; filename="fotos_prateleira_{per or "todas"}_{_brasilia():%Y-%m-%d}.zip"')
                 self.send_header("Content-Length", str(len(corpo)))
                 self.end_headers()
                 self.wfile.write(corpo)
@@ -5151,6 +6263,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path.startswith("/api/produto/"):
                 d = detalhe(con, int(u.path.rsplit("/", 1)[1]))
                 return self._json(d or {"erro": "Produto não encontrado."}, 200 if d else 404)
+            if u.path == "/api/fila":
+                return self._json(fila_estado(int(qs.get("desde", "0") or 0)))
             if u.path == "/api/tarefa":
                 return self._json(TAREFA)
             if u.path == "/api/exportar.csv":
@@ -5196,6 +6310,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not self._logado(con):
                 return self._json({"erro": "Entre com a senha.", "login": True}, 401)
+            if u.path == "/api/produtos/arquivar":
+                try:
+                    return self._json(arquivar_produtos(con, json.loads(self._corpo() or b"{}"),
+                                                        unquote(self.headers.get("X-Quem") or "painel")[:40]))
+                except (ValueError, TypeError) as e:
+                    return self._json({"erro": str(e)}, 400)
             if u.path == "/api/n99-api/enviar":
                 try:
                     return self._json(enviar_n99())
@@ -5212,6 +6332,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(aplicar_preco_oficial(con, d.get("ids") or [], unquote(self.headers.get("X-Quem") or "painel")[:40]))
             if u.path == "/api/envio/marcar":
                 return self._json(marcar_envio(con, str(json.loads(self._corpo() or b"{}").get("destino") or "")))
+            if u.path.startswith("/api/produto/") and u.path.endswith("/canal"):
+                dados = json.loads(self._corpo() or b"{}")
+                return self._json(marcar_canal(con, int(u.path.split("/")[3]), str(dados.get("canal") or ""),
+                                               bool(dados.get("vendendo")),
+                                               (str(dados.get("quem") or "").strip() or "painel")[:40]))
             if u.path.startswith("/api/produto/") and u.path.endswith("/desfazer-contagem"):
                 dados = json.loads(self._corpo() or b"{}")
                 return self._json(desfazer_contagem(con, int(u.path.split("/")[3]),
@@ -5239,9 +6364,24 @@ class Handler(BaseHTTPRequestHandler):
                                                         confirmo_real=(str(d.get("confirmo") or "").strip().upper() == "ENVIAR")))
                 except ValueError as e:
                     return self._json({"erro": str(e)}, 400)
+            if u.path == "/api/ifood-api/ler-teste":
+                try:
+                    return self._json(testar_leitura_ifood(json.loads(self._corpo() or b"{}").get("ambiente")))
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
             if u.path == "/api/ifood-api/testar":
                 try:
                     return self._json(testar_ifood(json.loads(self._corpo() or b"{}").get("ambiente")))
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
+            if u.path == "/api/n99-api/conectar":
+                try:
+                    return self._json(conectar_n99(json.loads(self._corpo() or b"{}")))
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
+            if u.path == "/api/n99-api/testar":
+                try:
+                    return self._json(testar_n99(json.loads(self._corpo() or b"{}").get("ambiente")))
                 except ValueError as e:
                     return self._json({"erro": str(e)}, 400)
             if u.path == "/api/config/nuvemshop":
@@ -5267,6 +6407,31 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/nuvemshop/cadastrar/desfazer":
                 d = json.loads(self._corpo() or b"{}")
                 _tarefa(desfazer_cadastrar, str(d.get("arquivo") or ""), (d.get("quem") or "painel")[:40])
+                return self._json({"ok": True})
+            if u.path == "/api/nuvemshop/item/aplicar":
+                d = json.loads(self._corpo() or b"{}")
+                if not d.get("confirma"):
+                    return self._json({"erro": "Falta confirmar."}, 400)
+                return self._json(fila_entrar(con, int(d.get("pid") or 0), str(d.get("acao") or ""), d.get("valor"), (d.get("quem") or "painel")[:40]))
+            if u.path == "/api/nuvemshop/lote/aplicar":
+                d = json.loads(self._corpo() or b"{}")
+                if str(d.get("confirma") or "").strip().upper() != "EDITAR":
+                    return self._json({"erro": "Digite EDITAR para confirmar."}, 400)
+                _tarefa(aplicar_lote_site, d.get("itens") or [], (d.get("quem") or "painel")[:40])
+                return self._json({"ok": True})
+            if u.path == "/api/nuvemshop/lote/desfazer":
+                d = json.loads(self._corpo() or b"{}")
+                _tarefa(desfazer_lote_site, str(d.get("arquivo") or ""), (d.get("quem") or "painel")[:40])
+                return self._json({"ok": True})
+            if u.path == "/api/nuvemshop/precos/aplicar":
+                d = json.loads(self._corpo() or b"{}")
+                if str(d.get("confirma") or "").strip().upper() != "PRECO":
+                    return self._json({"erro": "Digite PRECO para confirmar."}, 400)
+                _tarefa(aplicar_precos_site, str(d.get("modo") or "preco"), d.get("ids") or [], (d.get("quem") or "painel")[:40])
+                return self._json({"ok": True})
+            if u.path == "/api/nuvemshop/precos/desfazer":
+                d = json.loads(self._corpo() or b"{}")
+                _tarefa(desfazer_precos_site, str(d.get("arquivo") or ""), (d.get("quem") or "painel")[:40])
                 return self._json({"ok": True})
             if u.path == "/api/nuvemshop/ocultar/aplicar":
                 d = json.loads(self._corpo() or b"{}")
@@ -5306,6 +6471,10 @@ class Handler(BaseHTTPRequestHandler):
                 d = json.loads(self._corpo() or b"{}")
                 _tarefa(desfazer_nuvemshop, str(d.get("arquivo") or ""), (d.get("quem") or "painel")[:40])
                 return self._json({"ok": True})
+            if u.path.startswith("/api/foto/") and u.path.endswith("/excluir"):
+                dd = json.loads(self._corpo() or b"{}")
+                return self._json(excluir_foto(con, int(u.path.split("/")[3]), bool(dd.get("limpar_url")),
+                                               unquote(self.headers.get("X-Quem") or "")))
             if u.path.startswith("/api/foto/"):
                 return self._json(salvar_foto(con, int(u.path.rsplit("/", 1)[1]), self._corpo(),
                                               unquote(self.headers.get("X-Quem") or "")))
@@ -5348,11 +6517,13 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/importar/painel":
                 return self._json(importar_painel(con, self._corpo()))
             if u.path == "/api/sync/pedidos":
-                _tarefa(lambda prog: _sync_pedidos_tarefa(prog))
+                _tarefa(_sync_pedidos_tarefa)
                 return self._json({"ok": True})
             if u.path == "/api/sync/nuvemshop":
-                if not TAREFA["rodando"]:
-                    threading.Thread(target=_rodar_sync, daemon=True).start()
+                try:
+                    _tarefa(_ler_nuvemshop)
+                except ValueError:
+                    pass
                 return self._json({"ok": True})
             self._json({"erro": "Não encontrado."}, 404)
         except (ValueError, KeyError) as e:
