@@ -1252,10 +1252,12 @@ def testar_n99(amb=None):
     A documentação da 99 manda o app_secret direto nesse endereço; se a 99 recusar, tenta de novo assinando."""
     amb = "real" if amb == "real" else "teste"
     c = n99_config(amb)
-    faltando = [n for n, v in (("APPID", c["app_id"]), ("App Secret", c["app_secret"]), ("ID da loja", c["app_shop_id"])) if not v]
+    faltando = [n for n, v in (("APPID", c["app_id"]), ("App Secret", c["app_secret"])) if not v]
     if faltando:
         raise ValueError("Falta preencher: " + ", ".join(faltando) + ".")
-    base_params = {"app_id": c["app_id"], "app_shop_id": c["app_shop_id"], "timestamp": str(int(time.time()))}
+    base_params = {"app_id": c["app_id"], "timestamp": str(int(time.time()))}
+    if c["app_shop_id"]:                           # sem a loja de teste criada ainda, dá para conferir só as chaves
+        base_params["app_shop_id"] = c["app_shop_id"]
     tentativas = [_n99_tentativa("app_secret direto", "/v1/auth/authtoken/get", dict(base_params, app_secret=c["app_secret"]))]
     if not tentativas[0]["ok"]:
         assinado = dict(base_params)
@@ -1263,8 +1265,9 @@ def testar_n99(amb=None):
         tentativas.append(_n99_tentativa("assinado (sign)", "/v1/auth/authtoken/get", assinado))
     ok = any(t["ok"] for t in tentativas)
     return {"ok": ok, "ambiente": amb, "endereco": n99_base(), "tentativas": tentativas,
-            "envio_liberado": N99_ENVIO_LIBERADO,
-            "resumo": "A 99 respondeu e aceitou as chaves." if ok else "A 99 respondeu, mas não aceitou as chaves (veja o código abaixo)."}
+            "envio_liberado": N99_ENVIO_LIBERADO, "sem_loja": not c["app_shop_id"],
+            "resumo": ("A 99 respondeu e aceitou as chaves." if ok else
+                       "A 99 respondeu, mas não aceitou as chaves (veja o código abaixo).")}
 
 
 def conectar_n99(d):

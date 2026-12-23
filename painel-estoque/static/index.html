@@ -2094,7 +2094,7 @@ function n9Mostrar(r){
   const cx = $("#n9-con-res");
   if(r.erro){ cx.innerHTML = `<div class="erro-msg">${esc(r.erro)}</div>`; return; }
   const linhas = (r.tentativas || []).map(t => `<li>${esc(t.tentativa)}: HTTP ${t.http}${t.errno !== null && t.errno !== undefined ? " · código " + esc(String(t.errno)) : ""}${t.mensagem ? " · " + esc(t.mensagem) : ""}</li>`).join("");
-  cx.innerHTML = `<div class="${r.ok ? "ok-msg" : "erro-msg"}"><b>${esc(r.resumo || "")}</b> (${esc(r.ambiente)})<ul>${linhas}</ul>${r.ok ? "" : "<small>Essa é a resposta crua da 99. Me manda esses números que eu digo o que falta.</small>"}</div>`;
+  cx.innerHTML = `<div class="${r.ok ? "ok-msg" : "erro-msg"}"><b>${esc(r.resumo || "")}</b> (${esc(r.ambiente)})<ul>${linhas}</ul>${r.sem_loja ? "<small>Sem o ID da loja: isto conferiu só o APPID e o segredo.</small><br>" : ""}${r.ok ? "" : "<small>Essa é a resposta crua da 99. Me manda esses números que eu digo o que falta.</small>"}</div>`;
 }
 async function n9Chamar(url, corpo){
   $("#n9-con-res").textContent = "Conferindo com a 99…";
