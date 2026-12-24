@@ -208,3 +208,31 @@ Defeito pego no teste e corrigido antes de entregar: `_lista_mais_funda` olhava 
 que contaria uma categoria no lugar da loja inteira. Agora junta todas as listas da mesma fundura
 (3 itens em 2 categorias passaram a contar 3, não 2). Testado também com `data` nulo, vazio, lista de
 números e resposta em HTML: nenhuma derruba o painel.
+
+### Erro 10102 e a tela "Gerenciamento da loja" (24/12/2026)
+Em 23/12 às 18h24 UTC o teste deu `código 0 · ok`; às 18h41 e 18h42 do mesmo dia passou a dar
+**10102 "The store authorization information has expired"**, nos dois botões (`Só testar` e
+`Ler o cardápio`). Logo não é o comando novo: é estado do lado da 99.
+
+O portal, em **Aplicativo > Gerenciamento da loja > Gerenciar estabelecimentos em lote**, mostra uma tabela
+com uma linha por estabelecimento de teste e, entre as colunas, **`token`** (o valor em si, em base64) e
+**`Expiração do token`**. Há dois estabelecimentos vinculados ao mesmo APPID `…285325`:
+
+| APPshopID | Nome | Expiração do token |
+|---|---|---|
+| `casa-cangaiba-01` | Casa de Embalagens Cangaiba - Teste | 2026-12-23 10:37:25 UTC |
+| `casa-teste-001` | Casa de Embalagens Teste | 2026-11-25 15:58:41 UTC |
+
+Os dois estão **com a expiração no passado**, o que bate com o 10102. `casa-teste-001` é de 25/11, de uma
+tentativa anterior (provavelmente de outra sessão); não foi criado neste trabalho.
+
+Ponto que ainda não fecha: a expiração de `casa-cangaiba-01` (23/12 10:37 UTC) é **anterior** à criação do
+estabelecimento (23/12, por volta das 18h10 UTC) e anterior ao teste que deu certo às 18h24. Ou a coluna não
+mostra o que o nome diz, ou a tabela trata fuso de um jeito próprio. Não dá para resolver isso por print.
+
+Caminho a testar em seguida: a aba **"Vincular estabelecimento"**, ao lado de "Gerenciar estabelecimentos em
+lote" — é a ação que o próprio erro descreve como ausente ou vencida. As ações por linha são **Editar** e
+**Desvincular**.
+
+**Cuidado:** essa tabela mostra o token em texto. É segredo; não deve ser copiado para conversa nenhuma. O
+painel pega o token sozinho pela API quando a autorização está válida, então não precisamos do valor à mão.
